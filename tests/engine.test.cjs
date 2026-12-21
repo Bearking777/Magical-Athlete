@@ -480,7 +480,8 @@ test("Banana does not trip a racer who lands exactly on its space", async () => 
 
 
 test("a sole survivor is recorded as the winner and closes the race", async () => {
-  const game = makeEngine();
+  const events = [];
+  const game = makeEngine({ event: async (type, data) => events.push({ type, data }) });
   game.racers = racersAt([
     ["mouth", 0, 5],
     ["coach", 1, 4],
@@ -501,7 +502,8 @@ test("a sole survivor is recorded as the winner and closes the race", async () =
 });
 
 test("a sole survivor after one finisher is awarded second and closes the race", async () => {
-  const game = makeEngine();
+  const events = [];
+  const game = makeEngine({ event: async (type, data) => events.push({ type, data }) });
   game.racers = racersAt([
     ["mouth", 0, FINISH],
     ["coach", 1, 4],
