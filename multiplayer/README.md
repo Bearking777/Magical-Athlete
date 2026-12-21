@@ -77,3 +77,18 @@ draft choices reproducibly. Run all foundation tests from the repository root:
 ```sh
 node --test multiplayer/*.test.mjs
 ```
+
+## Versioned engine snapshots
+
+`engine-state.mjs` serializes the embedded engine's gameplay state without
+serializing presentation hooks or functions. Snapshots include the four player
+score/team/usage arrays, race counters, racer positions/status, finish order,
+log, leftover racer, and the seeded RNG state. The format is versioned; finished
+racers are restored as references to the corresponding entries in the racers
+array.
+
+For deterministic reconnect/replay, construct the engine with
+`new Engine({ ...hooks, rng: new SeededRng(matchSeed) })`. The serializer
+requires the RNG's `snapshot()` method and the restore path requires
+`restore()`. Legacy `hooks.random` functions remain supported for callers
+that only need injection, but cannot be checkpointed by this serializer.
