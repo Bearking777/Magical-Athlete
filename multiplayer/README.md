@@ -92,3 +92,14 @@ For deterministic reconnect/replay, construct the engine with
 requires the RNG's `snapshot()` method and the restore path requires
 `restore()`. Legacy `hooks.random` functions remain supported for callers
 that only need injection, but cannot be checkpointed by this serializer.
+
+## Multi-human engine controller
+
+The embedded engine now accepts an optional `hooks.isHumanPlayer(playerIndex)`
+callback. If omitted, the original behavior remains: seat 0 is human and seats
+1–3 are bots. A multiplayer controller can return `true` for each occupied
+human seat, causing draft picks, race picks, yes/no power prompts, and target
+selection prompts to route through that seat's existing hooks. Seats marked
+false continue using the existing bot decisions. The engine does not yet own
+network transport or wait for remote clients itself; the server/controller
+must implement those hooks and enforce turn deadlines.
