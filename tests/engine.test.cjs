@@ -477,3 +477,42 @@ test("Banana does not trip a racer who lands exactly on its space", async () => 
   assert.equal(game.racers[0].pos, 5);
   assert.equal(game.racers[0].tripped, false);
 });
+
+
+test("a sole survivor is recorded as the winner and closes the race", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([
+    ["mouth", 0, 5],
+    ["coach", 1, 4],
+    ["hare", 2, 3],
+    ["gunk", 3, 2]
+  ]);
+  game.racers[0].eliminated = true;
+  game.racers[1].eliminated = true;
+  game.racers[2].eliminated = true;
+  const awards = await game.runRace();
+  assert.equal(game.raceOver, true);
+  assert.equal(game.finished.length, 1);
+  assert.equal(game.finished[0].id, "gunk");
+  assert.equal(game.finished[0].place, 1);
+  assert.deepEqual([...awards].map(a => a.points), [GOLD[game.raceIndex]]);
+});
+
+test("a sole survivor after one finisher is awarded second and closes the race", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([
+    ["mouth", 0, FINISH],
+    ["coach", 1, 4],
+    ["hare", 2, 3],
+    ["gunk", 3, 2]
+  ]);
+  game.racers[0].finished = true;
+  game.racers[0].place = 1;
+  game.finished = [game.racers[0]];
+  game.racers[1].eliminated = true;
+  game.racers[2].eliminated = true;
+  const awards = await game.runRace();
+  assert.equal(game.raceOver, true);
+  assert.deepEqual([...game.finished].map(r => [r.id, r.place]), [["mouth", 1], ["gunk", 2]]);
+  assert.deepEqual([...awards].map(a => a.points), [GOLD[game.raceIndex], SILVER[game.raceIndex]]);
+});
