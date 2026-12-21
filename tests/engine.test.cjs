@@ -433,3 +433,27 @@ test("standings sort players by score and preserve tied scores", () => {
   assert.equal(standings[0].score, standings[1].score);
   assert.equal(standings[0].score, 9);
 });
+
+
+test("Hypnotist cannot warp another racer onto Huge Baby's occupied space", async () => {
+  const game = makeEngine({
+    askYesNo: async () => true,
+    askTarget: async () => "coach",
+    roll: async () => 3
+  });
+  game.racers = racersAt([["hypnotist", 0, 5], ["baby", 1, 5], ["coach", 2, 10], ["gunk", 3, 0]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[1].pos, 5);
+  assert.equal(game.racers[2].pos, 4);
+});
+
+test("Flip Flop cannot swap onto Huge Baby's occupied space", async () => {
+  const game = makeEngine({
+    askYesNo: async () => true,
+    askTarget: async () => "coach"
+  });
+  game.racers = racersAt([["flipflop", 0, 4], ["baby", 1, 5], ["coach", 2, 5], ["gunk", 3, 0]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[1].pos, 5);
+  assert.notEqual(game.racers[0].pos, game.racers[1].pos);
+});
