@@ -613,7 +613,7 @@ class Engine{
   }
   // skip-roll powers
   if(r.id==="flipflop"){
-    const targets=this.active().filter(o=>o!==r);
+    const targets=this.active().filter(o=>o!==r&&o.pos!==r.pos);
     const best=[...targets].sort((a,b)=>b.pos-a.pos)[0];
     const want=await this.ask(r,"Flip Flop 🩴",
       "Skip the roll and swap spaces with another racer?",
