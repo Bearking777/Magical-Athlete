@@ -122,7 +122,7 @@ function validateSnapshot(snapshot) {
 }
 
 /** Create a detached JSON-serializable snapshot from an Engine instance. */
-export function serializeEngineState(engine) {
+export function serializeEngineState(engine, { includeLog = true } = {}) {
   if (!engine || typeof engine !== "object") {
     throw new TypeError("An Engine instance is required.");
   }
@@ -134,7 +134,7 @@ export function serializeEngineState(engine) {
     scores: engine.scores,
     teams: engine.teams,
     used: engine.used,
-    log: engine.log,
+    log: includeLog ? engine.log : [],
     raceIndex: engine.raceIndex,
     racers: engine.racers,
     finishedIds: engine.finished.map(racer => racer.id),
