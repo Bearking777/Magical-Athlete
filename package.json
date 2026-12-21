@@ -1,0 +1,9 @@
+{
+  "name": "magical-athlete",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Magical Athlete browser game",
+  "scripts": {
+    "test": "node --test"
+  }
+}
