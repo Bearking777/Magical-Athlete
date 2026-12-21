@@ -379,3 +379,11 @@ test("racer selection cards are native keyboard-accessible buttons", () => {
   assert.ok(html.includes('aria-pressed="false"'));
   assert.ok(html.includes('c.setAttribute("aria-pressed",c.dataset.id===sel?"true":"false")'));
 });
+
+
+test("racer selection cards are real buttons and expose their selected state to assistive technology", () => {
+  assert.ok(html.includes('<button type="button" class="card ${cls}"'));
+  assert.ok(html.includes('aria-pressed="false"'));
+  assert.ok(html.includes('c.setAttribute("aria-pressed",c.dataset.id===sel?"true":"false")'));
+  assert.ok(html.includes('c.classList.toggle("selected",c.dataset.id===sel);'));
+});
