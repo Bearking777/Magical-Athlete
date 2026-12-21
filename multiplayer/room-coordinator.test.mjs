@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRoomCoordinator } from "./room-coordinator.mjs";
+import { createPlayerAction } from "./protocol.mjs";
+
+function makeCoordinator(overrides = {}) {
+  let codeIndex = 0;
+  let idIndex = 0;
+  let now = 100;
+  return createRoomCoordinator({
+    clock: () => now++,
+    generateRoomCode: () => ["K7M4Q9", "R8T2V6", "B3C5D7"][codeIndex++],
+    generateRoomId: () => `room-${++idIndex}`,
+    generateSeed: () => "coordinator-seed",
+    ...overrides,
+  });
+}
+
+function readyTwo(coordinator) {
+  const room = coordinator.createRoom({
+    authenticatedPlayerId: "user-a", displayName: "A",
+  });
+  coordinator.joinRoom({
+    code: room.code, authenticatedPlayerId: "user-b", displayName: "B",
+  });
+  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-a", ready: true });
+  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-b", ready: true });
+  return room.roomId;
+}
+
+test("creates and joins rooms with server-generated codes and authenticated seats", () => {
+  const coordinator = makeCoordinator();
+  const room = coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
+  const joined = coordinator.joinRoom({
+    code: room.code.toLowerCase(), authenticatedPlayerId: "user-b", displayName: "B",
+  });
+  assert.equal(joined.players.length, 2);
+  assert.equal(joined.players[1].playerId, "user-b");
+  assert.equal(coordinator.getRoomByCode(room.code).roomId, room.roomId);
+});
+
+test("requires host start after every seated player is ready", () => {
+  const coordinator = makeCoordinator();
+  const room = coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
+  coordinator.joinRoom({ code: room.code, authenticatedPlayerId: "user-b", displayName: "B" });
+  assert.throws(() => coordinator.startRoom({
+    roomId: room.roomId, authenticatedPlayerId: "user-a",
+  }), /ready/);
+  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-a", ready: true });
+  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-b", ready: true });
+  assert.equal(coordinator.startRoom({
+    roomId: room.roomId, authenticatedPlayerId: "user-a",
+  }).room.status, "playing");
+  assert.throws(() => coordinator.startRoom({
+    roomId: room.roomId, authenticatedPlayerId: "user-a",
+  }), /not accepting/);
+  coordinator.closeMatch(room.roomId, "test cleanup");
+});
+
+test("overrides spoofed action player IDs with authenticated socket identity", async () => {
+  let coordinator;
+  let promptResolve;
+  const promptReady = new Promise(resolve => { promptResolve = resolve; });
+  coordinator = makeCoordinator({
+    onPrompt: (_roomId, prompt) => promptResolve(prompt),
+  });
+  const roomId = readyTwo(coordinator);
+  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const prompt = await promptReady;
+
+  const forgedForWrongSocket = createPlayerAction({
+    actionId: "spoofed", type: prompt.type, playerId: "user-a",
+    turnId: prompt.turnId, value: prompt.allowedChoices[0],
+  });
+  const rejected = coordinator.submitAction({
+    roomId, authenticatedPlayerId: "user-b", action: forgedForWrongSocket,
+  });
+  assert.equal(rejected.code, "NOT_ACTIVE_PLAYER");
+
+  const action = { ...forgedForWrongSocket, actionId: "trusted", playerId: "attacker" };
+  const accepted = coordinator.submitAction({
+    roomId, authenticatedPlayerId: prompt.playerId, action,
+  });
+  assert.equal(accepted.ok, true);
+  coordinator.closeMatch(roomId, "test cleanup");
+  await assert.rejects(coordinator.getMatchCompletion(roomId), /test cleanup/);
+});
+
+test("disconnect and authenticated reconnect preserve a reserved seat and private prompt", async () => {
+  let coordinator;
+  let promptResolve;
+  const promptReady = new Promise(resolve => { promptResolve = resolve; });
+  coordinator = makeCoordinator({
+    onPrompt: (_roomId, prompt) => promptResolve(prompt),
+  });
+  const roomId = readyTwo(coordinator);
+  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const prompt = await promptReady;
+  const playerId = prompt.playerId;
+
+  coordinator.disconnect({ roomId, authenticatedPlayerId: playerId, reconnectWindowMs: 5000 });
+  const view = coordinator.reconnect({ roomId, authenticatedPlayerId: playerId });
+  assert.equal(view.room.players.find(player => player.playerId === playerId).connected, true);
+  assert.equal(view.pendingPrompt.turnId, prompt.turnId);
+  coordinator.closeMatch(roomId, "test cleanup");
+  await assert.rejects(coordinator.getMatchCompletion(roomId), /test cleanup/);
+});
+
+test("only seated players can request match resync or submit actions", () => {
+  const coordinator = makeCoordinator();
+  const room = coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
+  assert.throws(() => coordinator.getMatchView({
+    roomId: room.roomId, authenticatedPlayerId: "intruder",
+  }), /not seated/);
+});
+
+test("rejects duplicate room codes rather than silently overwriting a room", () => {
+  let index = 0;
+  const coordinator = createRoomCoordinator({
+    clock: () => 100,
+    generateRoomCode: () => "K7M4Q9",
+    generateRoomId: () => `id-${++index}`,
+    generateSeed: () => "seed",
+  });
+  coordinator.createRoom({ authenticatedPlayerId: "a", displayName: "A" });
+  assert.throws(() => coordinator.createRoom({
+    authenticatedPlayerId: "b", displayName: "B",
+  }), /unique room code/);
+});
