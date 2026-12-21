@@ -249,6 +249,10 @@
  <button id="mutebtn" class="smallbtn" aria-label="Sound on or off" title="Sound"><span data-icon="sound"></span></button>
 </div>
 <div id="overlay"><div id="panel"></div></div>
+<div id="ma-multiplayer-root">
+ <button id="ma-multiplayer-close" type="button" aria-label="Close multiplayer">×</button>
+ <div id="ma-multiplayer-content"></div>
+</div>
 <div id="helpoverlay"><div id="panel2"></div></div>
 <script type="module">
 "use strict";
@@ -265,6 +269,9 @@ const SPRITES={"alchemist-celebrate":"data:image/png;base64,iVBORw0KGgoAAAANSUhE
      hooks.wait(ms) -> Promise
    Bots are decided inside the engine.                                        */
 import { Engine, RACERS, PLAYER_NAMES, GOLD, SILVER, FINISH, WILD_SPECIALS, nm } from "./multiplayer/engine.mjs";
+import { createMultiplayerClient } from "./multiplayer/client-transport.mjs";
+import { createMultiplayerLobbyController } from "./multiplayer/lobby-controller.mjs";
+import { mountMultiplayerLobby } from "./multiplayer/lobby-view.mjs";
 
 
 /* ===== Presentation (PixiJS + DOM overlay) ===== */
@@ -1182,6 +1189,53 @@ addEventListener("resize",onResize);
 addEventListener("orientationchange",()=>setTimeout(onResize,60));
 if(window.visualViewport)visualViewport.addEventListener("resize",onResize);
 
+/* Optional online lobby. It stays unavailable until the host app injects
+   { url: "wss://…", getAccessToken: async () => verifiedProviderToken }
+   as window.MAGICAL_ATHLETE_MULTIPLAYER. No credentials are bundled here. */
+let multiplayerController = null;
+let multiplayerView = null;
+function multiplayerConfigReady(){
+ const config=window.MAGICAL_ATHLETE_MULTIPLAYER;
+ return !!config && typeof config.url==="string" && /^wss:\/\//.test(config.url) &&
+  typeof config.getAccessToken==="function";
+}
+function openMultiplayer(){
+ if(!multiplayerConfigReady())return;
+ const config=window.MAGICAL_ATHLETE_MULTIPLAYER;
+ const shell=$("ma-multiplayer-root");
+ $("overlay").style.display="none";
+ shell.style.display="flex";
+ if(multiplayerController)return;
+ try{
+  const client=createMultiplayerClient({
+   url:config.url,
+   getAccessToken:config.getAccessToken,
+   onError:error=>console.error("Magical Athlete multiplayer transport:",error)
+  });
+  multiplayerController=createMultiplayerLobbyController({
+   client,
+   onChange:state=>{if(state.error)console.warn("Magical Athlete multiplayer:",state.error);}
+  });
+  multiplayerView=mountMultiplayerLobby({
+   root:$("ma-multiplayer-content"),
+   controller:multiplayerController,
+   onError:error=>console.error("Magical Athlete multiplayer UI:",error)
+  });
+ }catch(error){
+  console.error("Could not open Magical Athlete multiplayer:",error);
+  shell.style.display="none";
+  $("overlay").style.display="flex";
+ }
+}
+$("ma-multiplayer-close").onclick=()=>{
+ multiplayerView?.dispose();
+ multiplayerController?.dispose({close:true});
+ multiplayerView=null;
+ multiplayerController=null;
+ $("ma-multiplayer-root").style.display="none";
+ $("overlay").style.display="flex";
+};
+
 /* game flow */
 async function playCup(){
  engine=new Engine(hooks);
@@ -1192,8 +1246,9 @@ async function playCup(){
   Gold pays 3/4/4/5, silver 1/2/2/3, Wild Wilds stars +1. Most points wins the cup!</p>
   <p style="font-size:13.5px;color:#777">Drag to pan • pinch to zoom • double-tap resets camera<br>
   Tap ${ic("help")} anytime for rules &amp; racer powers.</p>
-  <div class="promptbtns"><button id="startbtn">${ic("cards")} START THE DRAFT</button></div>`);
+  <div class="promptbtns"><button id="startbtn">${ic("cards")} START THE DRAFT</button>${multiplayerConfigReady()?'<button id="multiplayerbtn" type="button">ONLINE MULTIPLAYER</button>':""}</div>`);
  setPhase("🏆 Welcome, Hunter — draft your team!",0);
+ if($("multiplayerbtn"))$("multiplayerbtn").onclick=openMultiplayer;
  await new Promise(r=>$("startbtn").onclick=()=>{hidePanel();sfx.fanfare();
   toast("🎴 Tap a card to preview, then confirm!");r();});
  await engine.draft();
