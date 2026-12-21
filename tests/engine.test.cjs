@@ -495,7 +495,7 @@ test("a sole survivor is recorded as the winner and closes the race", async () =
   assert.equal(game.finished.length, 1);
   assert.equal(game.finished[0].id, "gunk");
   assert.equal(game.finished[0].place, 1);
-  assert.deepEqual([...awards].map(a => a.points), [GOLD[game.raceIndex]]);
+  assert.deepEqual([...awards].map(a => a.points), [3]);
 });
 
 test("a sole survivor after one finisher is awarded second and closes the race", async () => {
@@ -514,5 +514,5 @@ test("a sole survivor after one finisher is awarded second and closes the race",
   const awards = await game.runRace();
   assert.equal(game.raceOver, true);
   assert.deepEqual([...game.finished].map(r => [r.id, r.place]), [["mouth", 1], ["gunk", 2]]);
-  assert.deepEqual([...awards].map(a => a.points), [GOLD[game.raceIndex], SILVER[game.raceIndex]]);
+  assert.deepEqual([...awards].map(a => a.points), [3, 1]);
 });
