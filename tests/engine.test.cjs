@@ -219,7 +219,7 @@ test("a complete race ends with two finishers and awards the correct places", as
   const awards = await game.runRace();
   assert.equal(game.raceOver, true);
   assert.equal(game.finished.length, 2);
-  assert.deepEqual(game.finished.map(r => r.place), [1, 2]);
-  assert.deepEqual(awards.map(a => a.points), [3, 1]);
+  assert.deepEqual([...game.finished].map(r => r.place), [1, 2]);
+  assert.deepEqual([...awards].map(a => a.points), [3, 1]);
   assert.equal(game.scores.reduce((sum, score) => sum + score, 0), 4);
 });
