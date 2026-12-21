@@ -106,7 +106,9 @@ export function createMultiplayerClient({
             resolve(message.payload);
           }
         } else if (message.type === SERVER_MESSAGE_TYPES.ERROR && !authenticated) {
-          fail(new Error(message.payload.message || "Authentication failed."));
+          const error = new Error(message.payload.message || "Authentication failed.");
+          fail(error);
+          try { current.close(4003, "Authentication failed."); } catch { /* ignore */ }
         }
         safeCallback(onMessage, message);
       };
