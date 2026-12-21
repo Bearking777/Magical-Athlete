@@ -27,6 +27,10 @@ export function createWebSocketGateway({
   WebSocketServer,
   authenticateAccessToken,
   coordinatorOptions = {},
+  allowedOrigins = null,
+  maxMessagesPerWindow = 60,
+  rateLimitWindowMs = 10000,
+  rateLimitClock = () => Date.now(),
   onGatewayError = () => {},
 }) {
   if (!server || typeof server !== "object") throw new TypeError("An HTTP server is required.");
@@ -34,6 +38,15 @@ export function createWebSocketGateway({
   if (typeof authenticateAccessToken !== "function") {
     throw new TypeError("authenticateAccessToken must verify access tokens server-side.");
   }
+  if (allowedOrigins !== null &&
+      (!Array.isArray(allowedOrigins) || allowedOrigins.some(origin => typeof origin !== "string" || !origin.trim()))) {
+    throw new TypeError("allowedOrigins must be null or an array of non-empty origin strings.");
+  }
+  if (!Number.isSafeInteger(maxMessagesPerWindow) || maxMessagesPerWindow < 1 ||
+      !Number.isSafeInteger(rateLimitWindowMs) || rateLimitWindowMs < 1000) {
+    throw new RangeError("WebSocket rate-limit settings are invalid.");
+  }
+  if (typeof rateLimitClock !== "function") throw new TypeError("rateLimitClock must be a function.");
   if (typeof onGatewayError !== "function") throw new TypeError("onGatewayError must be a function.");
 
   const sessions = new Set();
@@ -58,6 +71,14 @@ export function createWebSocketGateway({
 
   function sendError(session, code, message, requestId) {
     return send(session, SERVER_MESSAGE_TYPES.ERROR, { code, message }, requestId);
+  }
+
+  function allowMessage(session) {
+    const now = rateLimitClock();
+    session.messageTimes = session.messageTimes.filter(timestamp => now - timestamp < rateLimitWindowMs);
+    if (session.messageTimes.length >= maxMessagesPerWindow) return false;
+    session.messageTimes.push(now);
+    return true;
   }
 
   function roomSessions(roomId) {
@@ -304,7 +325,18 @@ export function createWebSocketGateway({
     }
   }
 
-  const wss = new WebSocketServer({ server, maxPayload: MAX_CLIENT_MESSAGE_BYTES, perMessageDeflate: false });
+  const socketOptions = {
+    server,
+    maxPayload: MAX_CLIENT_MESSAGE_BYTES,
+    perMessageDeflate: false,
+  };
+  if (allowedOrigins !== null) {
+    socketOptions.verifyClient = (info, done) => {
+      const allowed = typeof info.origin === "string" && allowedOrigins.includes(info.origin);
+      done(allowed, 403, "Origin not allowed");
+    };
+  }
+  const wss = new WebSocketServer(socketOptions);
   wss.on("connection", socket => {
     const session = { socket, playerId: null, displayName: null, roomId: null };
     sessions.add(session);
