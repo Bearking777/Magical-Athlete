@@ -175,3 +175,16 @@ events/prompts/snapshots. Client messages are size-limited and sanitized; room
 IDs, player IDs, host status, and authoritative state are never accepted from
 client payloads. The WebSocket layer must convert incoming frames to text,
 authenticate first, and then dispatch only the parsed command types.
+
+## In-memory room coordinator
+
+`room-coordinator.mjs` connects private-room transitions to the authoritative
+match runner. It generates unique short room codes with a cryptographic random
+source, assigns verified user IDs to stable seats, enforces ready/host-start
+rules, forwards only authenticated player actions, and restores a disconnected
+player's seat and private pending prompt after reauthentication.
+
+This coordinator is deliberately in-memory. It is the application layer for a
+future server transport, not a deployed backend: production still needs durable
+room/match storage, cross-process coordination, authentication middleware,
+room expiry, and a persistent host.
