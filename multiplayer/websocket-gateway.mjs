@@ -2,6 +2,7 @@ import { createRoomCoordinator } from "./room-coordinator.mjs";
 import {
   CLIENT_MESSAGE_TYPES,
   SERVER_MESSAGE_TYPES,
+  MAX_CLIENT_MESSAGE_BYTES,
   parseClientMessage,
   serializeServerMessage,
 } from "./wire-protocol.mjs";
@@ -301,7 +302,7 @@ export function createWebSocketGateway({
     }
   }
 
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({ server, maxPayload: MAX_CLIENT_MESSAGE_BYTES, perMessageDeflate: false });
   wss.on("connection", socket => {
     const session = { socket, playerId: null, displayName: null, roomId: null };
     sessions.add(session);
