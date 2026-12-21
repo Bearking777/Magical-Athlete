@@ -151,6 +151,15 @@ export function createWebSocketGateway({
       broadcast(roomId, SERVER_MESSAGE_TYPES.MATCH_EVENT, { event });
       return coordinatorOptions.onEvent?.(roomId, event);
     },
+    onSnapshot(roomId, snapshot, event, serverSnapshot) {
+      broadcast(roomId, SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT, {
+        snapshot,
+        matchStatus: "running",
+      });
+      try { coordinatorOptions.onSnapshot?.(roomId, snapshot, event, serverSnapshot); } catch (error) {
+        report(error, { operation: "onSnapshot", roomId });
+      }
+    },
     onNarration(roomId, line) {
       try { coordinatorOptions.onNarration?.(roomId, line); } catch (error) {
         report(error, { operation: "onNarration", roomId });
