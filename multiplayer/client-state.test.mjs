@@ -35,6 +35,7 @@ test("bounds the event history while preserving event order", () => {
     state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_EVENT, payload: { event: { index: i } } });
   }
   assert.deepEqual(state.getState().events.map(event => event.index), [3, 4]);
+  assert.equal(state.getState().eventSequence, 4);
 });
 
 test("records errors and match standings", () => {
@@ -76,6 +77,7 @@ test("clears stale match state when switching to a different room", () => {
   assert.equal(state.getState().snapshot, null);
   assert.equal(state.getState().pendingPrompt, null);
   assert.equal(state.getState().events.length, 0);
+  assert.equal(state.getState().eventSequence, 0);
   assert.equal(state.getState().matchStatus, null);
 });
 
