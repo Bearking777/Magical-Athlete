@@ -65,7 +65,7 @@ test("rejects unsupported versions and malformed racer records", () => {
 
 test("rejects inconsistent finish-order references", () => {
   const snapshot = serializeEngineState(makeEngine());
-  snapshot.finishedIds = ["hare"];
+  snapshot.finishedIds = ["rocket"];
   assert.throws(() => restoreEngineState(makeEngine(), snapshot), TypeError);
 });
 
