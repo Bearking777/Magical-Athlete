@@ -348,3 +348,20 @@ test("reduced-motion preference lowers particle and ambient animation intensity"
   assert.ok(html.includes("if(RM)n=Math.ceil(n/3)"));
   assert.ok(html.includes("if(!v.moving&&v.wrap.visible&&!RM)"));
 });
+
+
+test("M.O.U.T.H. does not eat anyone when two companions share its stop", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["mouth", 0, 5], ["coach", 1, 5], ["hare", 2, 5], ["gunk", 3, 7]]);
+  await game.resolveStop(game.racers[0]);
+  assert.equal(game.racers.some(r => r.eliminated), false);
+  assert.equal(game.active().length, 4);
+});
+
+test("landing exactly on Banana's space does not count as passing it", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["legs", 0, 4], ["banana", 1, 6], ["coach", 2, 0], ["gunk", 3, 10]]);
+  await game.moveRacer(game.racers[0], 2);
+  assert.equal(game.racers[0].pos, 6);
+  assert.equal(game.racers[0].tripped, false);
+});
