@@ -248,7 +248,7 @@ test("Hypnotist warps a selected racer onto his space before moving", async () =
   game.racers = racersAt([["hypnotist", 0, 5], ["coach", 1, 10], ["gunk", 2, 0], ["alchemist", 3, 15]]);
   await game.takeTurn(game.racers[0]);
   assert.equal(game.racers[1].pos, 5);
-  assert.equal(game.racers[0].pos, 7);
+  assert.equal(game.racers[0].pos, 8); // Coach +1 cancels Gunk -1
 });
 
 test("Duelist wins a tied duel and advances two spaces", async () => {
