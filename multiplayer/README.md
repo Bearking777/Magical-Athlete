@@ -215,11 +215,12 @@ final standings. It renders untrusted names and server text with `textContent`
 rather than injecting HTML. `createMultiplayerLobbyController()` exposes a
 `subscribe()` method so the view updates as authoritative server messages arrive.
 
-The app host mounts the view with `mountMultiplayerLobby({ root, controller })`
-after creating a configured client and controller. The view is intentionally
-not auto-mounted: the repository still has no real identity provider or hosted
-WebSocket endpoint, and local single-player must remain independent of those
-services. See `DEPLOYMENT.md` before configuring a public endpoint.
+The existing game welcome screen now exposes an Online Multiplayer entry point
+when the host injects `window.MAGICAL_ATHLETE_MULTIPLAYER` with a `wss://` URL
+and an async `getAccessToken()` function. The HTML creates the client/controller
+and mounts the view on demand; it does not bundle credentials or auto-connect.
+Without this configuration the multiplayer entry point stays hidden and local
+single-player is unchanged. See `DEPLOYMENT.md` before configuring a public endpoint.
 
 Run the view/controller tests with:
 
