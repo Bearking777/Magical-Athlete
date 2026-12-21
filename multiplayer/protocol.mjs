@@ -90,5 +90,14 @@ export function validatePlayerAction(action, context) {
     return reject("ILLEGAL_CHOICE", "That choice is not currently available.");
   }
 
-  return { ok: true, action };
+  // Strip unknown client-supplied fields before handing the intent to game logic.
+  const safeAction = Object.freeze({
+    version: action.version,
+    actionId: action.actionId,
+    type: action.type,
+    playerId: action.playerId,
+    turnId: action.turnId,
+    value: action.value,
+  });
+  return { ok: true, action: safeAction };
 }
