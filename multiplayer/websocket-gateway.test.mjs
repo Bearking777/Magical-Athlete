@@ -72,10 +72,16 @@ test("requires authentication before accepting room commands", async () => {
   await tick();
   assert.equal(socket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "AUTH_REQUIRED");
   authenticate(socket, "alice");
+  // Send the next command before the asynchronous token verifier settles.
+  // The gateway must preserve frame order and process it after auth succeeds.
+  socket.receive(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName: "Alice" }, "create-after-auth");
   await tick();
   const authenticated = socket.latest(SERVER_MESSAGE_TYPES.AUTH_OK);
   assert.ok(authenticated, `Expected auth.ok; received: ${JSON.stringify(socket.sent)}`);
   assert.equal(authenticated.payload.playerId, "alice");
+  const createdRoom = socket.latest(SERVER_MESSAGE_TYPES.ROOM_STATE);
+  assert.ok(createdRoom, `Expected queued room.create to succeed: ${JSON.stringify(socket.sent)}`);
+  assert.equal(createdRoom.payload.room.players[0].playerId, "alice");
   gateway.close();
 });
 
