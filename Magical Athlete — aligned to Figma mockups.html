@@ -1199,6 +1199,23 @@ let multiplayerLastRacers = [];
 let multiplayerAnimationQueue = Promise.resolve();
 let multiplayerRenderGeneration = 0;
 let multiplayerEventCursor = 0;
+let multiplayerNarrationRoomId = null;
+let multiplayerNarrationSequence = 0;
+function renderMultiplayerNarration(state) {
+ const roomId=state?.room?.roomId;
+ if(!roomId){multiplayerNarrationRoomId=null;multiplayerNarrationSequence=0;return;}
+ if(roomId!==multiplayerNarrationRoomId){multiplayerNarrationRoomId=roomId;multiplayerNarrationSequence=0;}
+ const lines=Array.isArray(state.narration)?state.narration:[];
+ const sequence=Number.isSafeInteger(state.narrationSequence)?state.narrationSequence:0;
+ const freshCount=Math.max(0,sequence-multiplayerNarrationSequence);
+ if(freshCount>0){
+  const fresh=lines.slice(-Math.min(freshCount,lines.length));
+  for(const line of fresh)ticker.innerHTML=rich(line);
+  $("logpanel").innerHTML=lines.map(line=>`<div>${rich(line)}</div>`).join("");
+  const log=$("logpanel");log.scrollTop=log.scrollHeight;
+ }
+ multiplayerNarrationSequence=sequence;
+}
 function clearMultiplayerBoard() {
  multiplayerRenderGeneration++;
  multiplayerLastRacers=[];multiplayerEventCursor=0;activeId=null;
@@ -1231,8 +1248,10 @@ function renderMultiplayerEventEffects(events) {
  }
 }
 function renderMultiplayerBoard(state) {
+ if(!state?.room){clearMultiplayerBoard();renderMultiplayerNarration(state);return;}
+ renderMultiplayerNarration(state);
  const snapshot=state&&state.snapshot;
- if(!state?.room||!snapshot){clearMultiplayerBoard();return;}
+ if(!snapshot){if(multiplayerBoardSignature!==null)clearMultiplayerBoard();return;}
  let model;
  try{model=toPixiBoardModel(snapshot);}catch(error){
   console.warn("Ignoring invalid multiplayer board snapshot:",error);return;
