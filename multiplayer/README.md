@@ -214,3 +214,12 @@ client-side view model. It exposes lobby commands and a guarded
 `respondToPrompt()` method that only submits choices included in the
 server-provided prompt. This is the UI-facing layer for a future lobby screen;
 the existing HTML/PixiJS presentation has not yet been replaced or wired to it.
+
+## Snapshot privacy
+
+Full engine checkpoints include the seeded RNG algorithm, seed, and internal
+state so the trusted host can restore deterministic outcomes. Those fields are
+server-only. The room coordinator and WebSocket gateway send sanitized public
+snapshots that omit RNG state, preventing clients from predicting future rolls.
+Compact event snapshots also omit presentation log history; a full server
+checkpoint remains available through the authoritative match runner.
