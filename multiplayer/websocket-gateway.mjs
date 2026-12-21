@@ -159,10 +159,12 @@ export function createWebSocketGateway({
       } catch (error) {
         report(error, { operation: "authenticate" });
         sendError(session, "AUTH_FAILED", "Authentication failed.", requestId);
+        try { session.socket.close(4003, "Authentication failed."); } catch { /* ignore */ }
         return;
       }
       if (!identity || typeof identity.id !== "string" || !identity.id.trim()) {
         sendError(session, "AUTH_FAILED", "Authentication token is invalid or expired.", requestId);
+        try { session.socket.close(4003, "Authentication failed."); } catch { /* ignore */ }
         return;
       }
 
