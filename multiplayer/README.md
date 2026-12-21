@@ -209,6 +209,25 @@ desktop layout, or a later presentation adapter.
 
 ## Lobby controller
 
+`lobby-view.mjs` provides an accessible, dependency-free DOM view for connect,
+private-room create/join, ready state, host start, leave, private prompts, and
+final standings. It renders untrusted names and server text with `textContent`
+rather than injecting HTML. `createMultiplayerLobbyController()` exposes a
+`subscribe()` method so the view updates as authoritative server messages arrive.
+
+The app host mounts the view with `mountMultiplayerLobby({ root, controller })`
+after creating a configured client and controller. The view is intentionally
+not auto-mounted: the repository still has no real identity provider or hosted
+WebSocket endpoint, and local single-player must remain independent of those
+services. See `DEPLOYMENT.md` before configuring a public endpoint.
+
+Run the view/controller tests with:
+
+```sh
+node --test multiplayer/lobby-view.test.mjs multiplayer/lobby-controller.test.mjs
+```
+
+
 `lobby-controller.mjs` connects the WebSocket client to the synchronized
 client-side view model. It exposes lobby commands and a guarded
 `respondToPrompt()` method that only submits choices included in the
