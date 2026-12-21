@@ -87,3 +87,19 @@ test("strips untrusted extra fields before returning a validated action", () => 
   assert.equal("score" in result.action, false);
   assert.equal("state" in result.action, false);
 });
+
+test("accepts an explicit roll request as a versioned player intent", () => {
+  const action = createPlayerAction({
+    actionId: "roll-action-1",
+    type: PLAYER_ACTION_TYPES.ROLL_REQUEST,
+    playerId: "player-1",
+    turnId: "roll-turn-1",
+    value: true,
+  });
+  assert.equal(validatePlayerAction(action, {
+    phase: "roll-request",
+    activePlayerId: "player-1",
+    turnId: "roll-turn-1",
+    allowedChoices: [true],
+  }).ok, true);
+});
