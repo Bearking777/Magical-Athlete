@@ -117,3 +117,18 @@ room codes, authenticate player IDs, issue and verify reconnect credentials,
 persist state, broadcast updates, and expire abandoned rooms. In particular,
 `authorizedPlayerId` in `reconnectPlayer` must be derived from a verified
 server-side credential, never trusted from the client request.
+
+## Remote input broker
+
+`input-broker.mjs` holds one pending player prompt and resolves the matching
+engine hook when a validated client intent arrives. It supports the draft,
+race-pick, power-confirm, power-target, and roll-request action types. Invalid
+or stale submissions leave the pending prompt intact; exact retries are
+recognized as duplicates. A roll request is only a request to roll—the client
+cannot choose the resulting die value. The authoritative host must generate
+that value from its seeded RNG and publish the result.
+
+The broker is process-local. A production room host must persist enough prompt
+metadata to rebuild the pending prompt after restart and reissue it to a
+reconnected player. The current broker intentionally supports one pending
+choice because the existing engine awaits its hooks serially.
