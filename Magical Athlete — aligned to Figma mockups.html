@@ -382,13 +382,15 @@ class Engine{
   }
   // edge case: eliminations left one racer standing
   if(this.finished.length===1&&this.active().length===1){
-    const last=this.active()[0]; last.finished=true; last.place=2; this.finished.push(last);
+    const last=this.active()[0]; last.pos=FINISH; last.finished=true; last.place=2; this.finished.push(last);
     this.raceOver=true;
     this.say(`${nm(last.id)} is the last one standing and takes second!`);
+    await this.ev("finish",{racer:last.id,place:last.place,survival:true});
   }else if(this.finished.length===0&&this.active().length===1){
-    const last=this.active()[0]; last.finished=true; last.place=1; this.finished.push(last);
+    const last=this.active()[0]; last.pos=FINISH; last.finished=true; last.place=1; this.finished.push(last);
     this.raceOver=true;
     this.say(`${nm(last.id)} wins by survival!`);
+    await this.ev("finish",{racer:last.id,place:last.place,survival:true});
   }
   const awards=[];
   if(this.finished[0]){const r=this.finished[0];this.scores[r.owner]+=GOLD[this.raceIndex];
