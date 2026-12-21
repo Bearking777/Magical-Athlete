@@ -120,6 +120,10 @@ test("creates a private room and starts an authenticated two-player match", asyn
   await tick();
   await tick();
 
+  assert.ok(host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
+  assert.ok(guest.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
+  assert.equal(host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT).payload.snapshot.version, 1);
+
   const prompt = host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt ??
     guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt;
   assert.ok(prompt, "the server should publish the first authoritative prompt");
