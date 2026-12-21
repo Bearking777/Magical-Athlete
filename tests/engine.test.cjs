@@ -293,3 +293,12 @@ test("four-race cup completes and awards at least the full placement-point pool"
 test("final cup heading pluralizes every single champion consistently", () => {
   assert.ok(html.includes('WIN${winners.length===1?"S":""} THE CUP!'));
 });
+
+
+test("every engine event has a matching presentation handler", () => {
+  const engineSource = match[1];
+  const emitted = new Set([...engineSource.matchAll(/\.ev\("([^"]+)"/g)].map(m => m[1]));
+  const handled = new Set([...html.matchAll(/case "([^"]+)"/g)].map(m => m[1]));
+  assert.ok(emitted.size > 0);
+  for (const event of emitted) assert.ok(handled.has(event), `missing presentation handler for ${event}`);
+});
