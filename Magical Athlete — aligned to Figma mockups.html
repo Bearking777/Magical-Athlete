@@ -1233,8 +1233,8 @@ async function animateDie(id){
 function showPanel(html){panel.innerHTML=`<div class="panel-inner">${html}</div>`;panel.scrollTop=0;overlay.style.display="flex";}
 function hidePanel(){overlay.style.display="none";}
 function cardHTML(id,cls=""){
- return `<div class="card ${cls}" data-id="${id}"><img src="${SPRITES[id]}" alt="">
-  <div class="nm">${RACERS[id].name}</div><div class="pw">${RACERS[id].power}</div></div>`;
+ return `<button type="button" class="card ${cls}" data-id="${id}" aria-label="${RACERS[id].name}. ${RACERS[id].power}" aria-pressed="false"><img src="${SPRITES[id]}" alt="">
+  <div class="nm">${RACERS[id].name}</div><div class="pw">${RACERS[id].power}</div></button>`;
 }
 function teamsHTML(teams,celebratePlayers=[]){
  return `<div class="teams">${teams.map((t,p)=>
