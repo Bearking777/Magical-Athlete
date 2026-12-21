@@ -29,7 +29,7 @@ node --test multiplayer/seeded-rng.test.mjs
 
 ## Integration status
 
-This module is an isolated foundation and is not wired into the existing HTML game yet. The current game still uses its original random calls. The next engine-refactor change must inject this RNG into the existing draft, bot decisions, and game mechanics, then run regression checks to confirm single-player behavior is preserved.
+The existing HTML engine now accepts an optional `hooks.random` function. Its draft shuffle, bot draft preferences, bot racer selection, and Cheerleader bot decision use that injected source. Existing callers that do not supply it continue to use `Math.random`, preserving the current single-player behavior. UI effects and the current local dice-roll presentation still use their own randomness; an online host must supply authoritative roll results through the engine's existing `hooks.roll` boundary.
 ## Player-action protocol
 
 `protocol.mjs` defines versioned player intents for draft picks, race picks,
@@ -63,6 +63,16 @@ so a server restart or multiple server instances cannot process the same action
 twice. The cache limit is configurable and old in-memory IDs are evicted.
 
 Run all multiplayer foundation tests from the repository root:
+
+```sh
+node --test multiplayer/*.test.mjs
+```
+
+## Engine RNG regression test
+
+`engine-rng.test.mjs` loads the embedded engine from the existing HTML file
+and verifies that the injected random source drives draft ordering and bot
+draft choices reproducibly. Run all foundation tests from the repository root:
 
 ```sh
 node --test multiplayer/*.test.mjs
