@@ -78,3 +78,14 @@ test("clears stale match state when switching to a different room", () => {
   assert.equal(state.getState().events.length, 0);
   assert.equal(state.getState().matchStatus, null);
 });
+
+test("does not clear a private prompt when receiving an event-only snapshot", () => {
+  const state = createMultiplayerClientState();
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_PROMPT, payload: {
+    prompt: { type: "race.pick", playerId: "p1", turnId: "t1", allowedChoices: ["hare"] },
+  }});
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT, payload: {
+    snapshot: { version: 1 }, matchStatus: "running",
+  }});
+  assert.equal(state.getState().pendingPrompt.turnId, "t1");
+});
