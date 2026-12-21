@@ -49,10 +49,10 @@ export function createMultiplayerClient({
   function setState(next) {
     state = next;
     safeCallback(onState, next);
-    for (const listener of messageSafeSnapshot(stateListeners)) safeCallback(listener, next);
+    for (const listener of listenerSnapshot(stateListeners)) safeCallback(listener, next);
   }
 
-  function messageSafeSnapshot(listeners) {
+  function listenerSnapshot(listeners) {
     return [...listeners];
   }
 
@@ -118,7 +118,7 @@ export function createMultiplayerClient({
           try { current.close(4003, "Authentication failed."); } catch { /* ignore */ }
         }
         safeCallback(onMessage, message);
-        for (const listener of messageSafeSnapshot(messageListeners)) safeCallback(listener, message);
+        for (const listener of listenerSnapshot(messageListeners)) safeCallback(listener, message);
       };
 
       current.onerror = event => {
