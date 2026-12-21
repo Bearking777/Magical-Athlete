@@ -112,7 +112,7 @@ test("Banana trips racers that pass over its space", async () => {
   const game = makeEngine();
   game.racers = racersAt([["legs", 0, 4], ["banana", 1, 5], ["coach", 2, 0], ["gunk", 3, 10]]);
   await game.moveRacer(game.racers[0], 2);
-  assert.equal(game.racers[0].pos, 6);
+  assert.equal(game.racers[0].pos, 5); // doubled roll, reduced by Gunk
   assert.equal(game.racers[0].tripped, true);
 });
 
