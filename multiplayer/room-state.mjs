@@ -33,7 +33,7 @@ function copyRoom(room) {
 
 function assertRoom(room) {
   if (!room || typeof room !== "object" || Array.isArray(room) ||
-      !["waiting", "playing", "closed"].includes(room.status) ||
+      !["waiting", "playing", "finished", "closed"].includes(room.status) ||
       !Array.isArray(room.players) || room.players.length > ROOM_LIMITS.maxPlayers) {
     throw new TypeError("Room state is malformed.");
   }
@@ -222,6 +222,17 @@ export function leaveWaitingRoom(room, { playerId, now }) {
     if (nextHost) next.hostPlayerId = nextHost.playerId;
     else next.status = "closed";
   }
+  next.updatedAt = now;
+  return assertRoom(next);
+}
+
+export function finishRoom(room, { now }) {
+  assertRoom(room);
+  requireTime(now);
+  if (room.status !== "playing") throw new Error("Only a playing room can be finished.");
+  const next = copyRoom(room);
+  next.status = "finished";
+  next.finishedAt = now;
   next.updatedAt = now;
   return assertRoom(next);
 }
