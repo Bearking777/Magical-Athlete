@@ -26,6 +26,7 @@ export const SERVER_MESSAGE_TYPES = Object.freeze({
   MATCH_EVENT: "match.event",
   MATCH_SNAPSHOT: "match.snapshot",
   MATCH_FINISHED: "match.finished",
+  MATCH_NARRATION: "match.narration",
   ERROR: "error",
   PONG: "pong",
 });
