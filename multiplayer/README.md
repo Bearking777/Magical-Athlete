@@ -145,3 +145,11 @@ number.
 This is the server-side hook adapter, not yet a deployed multiplayer server.
 The UI still uses its local hook object, and the engine itself remains embedded
 in the large HTML file until the extraction step.
+
+## Extracted rules engine
+
+`engine.mjs` is now the single source of truth for racer definitions, scoring,
+track rules, and the Engine class. The main HTML file imports these exports as
+an ES module instead of carrying a duplicate copy. This lets a Node-based
+authoritative host import the same rules engine used by the browser, while the
+existing local presentation continues to call the same hooks.
