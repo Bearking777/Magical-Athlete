@@ -12,13 +12,15 @@ export const PLAYER_ACTION_TYPES = Object.freeze({
   RACE_PICK: "race.pick",
   POWER_CONFIRM: "power.confirm",
   POWER_TARGET: "power.target",
+  ROLL_REQUEST: "roll.request",
 });
 
-const ACTION_PHASES = Object.freeze({
+export const PLAYER_PLAYER_ACTION_PHASES = Object.freeze({
   [PLAYER_ACTION_TYPES.DRAFT_PICK]: "draft",
   [PLAYER_ACTION_TYPES.RACE_PICK]: "race-pick",
   [PLAYER_ACTION_TYPES.POWER_CONFIRM]: "power-confirm",
   [PLAYER_ACTION_TYPES.POWER_TARGET]: "power-target",
+  [PLAYER_ACTION_TYPES.ROLL_REQUEST]: "roll-request",
 });
 
 const isNonEmptyString = (value, maxLength = 128) =>
@@ -34,7 +36,7 @@ const isPrimitiveChoice = (value) =>
  */
 export function createPlayerAction({ actionId, type, playerId, turnId, value }) {
   if (!isNonEmptyString(actionId)) throw new TypeError("actionId must be a non-empty string.");
-  if (!Object.hasOwn(ACTION_PHASES, type)) throw new TypeError("Unsupported player action type.");
+  if (!Object.hasOwn(PLAYER_ACTION_PHASES, type)) throw new TypeError("Unsupported player action type.");
   if (!isNonEmptyString(playerId)) throw new TypeError("playerId must be a non-empty string.");
   if (!isNonEmptyString(turnId)) throw new TypeError("turnId must be a non-empty string.");
   if (!isPrimitiveChoice(value)) throw new TypeError("Action value must be a string, boolean, or finite number.");
@@ -70,13 +72,13 @@ export function validatePlayerAction(action, context) {
       !isNonEmptyString(action.playerId) ||
       !isNonEmptyString(action.turnId) ||
       !isPrimitiveChoice(action.value) ||
-      !Object.hasOwn(ACTION_PHASES, action.type)) {
+      !Object.hasOwn(PLAYER_ACTION_PHASES, action.type)) {
     return reject("MALFORMED_ACTION", "Action fields are missing or invalid.");
   }
   if (!context || typeof context !== "object") {
     return reject("MISSING_CONTEXT", "Authoritative match context is required.");
   }
-  if (context.phase !== ACTION_PHASES[action.type]) {
+  if (context.phase !== PLAYER_ACTION_PHASES[action.type]) {
     return reject("WRONG_PHASE", "This action is not valid during the current phase.");
   }
   if (action.playerId !== context.activePlayerId) {
