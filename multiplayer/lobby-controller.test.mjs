@@ -71,6 +71,7 @@ test("controller sends only an allowed response to the current server prompt", a
   assert.equal(action.playerId, "p1");
   assert.equal(action.turnId, "prompt-1");
   assert.equal(action.value, "rocket");
+  assert.equal(controller.getState().pendingPrompt, null);
   controller.dispose({ close: true });
 });
 
