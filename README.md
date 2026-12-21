@@ -1,2 +1,26 @@
-# Magical-Athlete
-Online version of magical athlete
+# Magical Athlete
+
+A browser-based version of the Magical Athlete racing game.
+
+## Run locally
+
+Open **Magical Athlete — aligned to Figma mockups.html** in a modern browser. PixiJS is loaded from the Cloudflare CDN, so the game needs an internet connection when it starts.
+
+## Engine regression tests
+
+The game rules engine is deliberately kept browser-free between the `ENGINE_START` and `ENGINE_END` markers in the HTML file. The tests extract that section and run it with Node's built-in test runner; no third-party test dependencies are required.
+
+Requirements: Node.js 20 or newer.
+
+```sh
+npm test
+```
+
+GitHub Actions runs the same tests on pushes to `main` and `polish/**`, and on pull requests targeting `main`.
+
+## Development notes
+
+- Keep gameplay rules inside the browser-free engine section where practical.
+- Keep PixiJS, DOM rendering, audio, and input handling in the presentation section.
+- Add regression tests for rule changes before merging them into `main`.
+- Authentication, persistence, and online services are intentionally out of scope for the current polish pass.
