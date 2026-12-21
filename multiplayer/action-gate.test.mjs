@@ -63,3 +63,21 @@ test("requires a context provider and a positive cache limit", () => {
   assert.throws(() => createActionGate({}), TypeError);
   assert.throws(() => createActionGate({ getContext, maxRememberedActions: 0 }), RangeError);
 });
+
+test("returns the sanitized stored action for a retry with extra fields", () => {
+  const gate = createActionGate({ getContext });
+  gate.accept(makeAction());
+  const retry = { ...makeAction(), score: 999 };
+  const result = gate.accept(retry);
+  assert.equal(result.duplicate, true);
+  assert.equal("score" in result.action, false);
+});
+
+test("does not throw when a reused action ID carries a circular payload", () => {
+  const gate = createActionGate({ getContext });
+  gate.accept(makeAction());
+  const circular = {};
+  circular.self = circular;
+  const retry = { ...makeAction(), value: circular };
+  assert.equal(gate.accept(retry).code, "ACTION_ID_REUSE");
+});
