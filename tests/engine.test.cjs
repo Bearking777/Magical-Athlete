@@ -288,3 +288,8 @@ test("four-race cup completes and awards at least the full placement-point pool"
   const placementPoints = [3 + 1, 4 + 2, 4 + 2, 5 + 3].reduce((sum, points) => sum + points, 0);
   assert.ok(game.scores.reduce((sum, score) => sum + score, 0) >= placementPoints);
 });
+
+
+test("final cup heading pluralizes every single champion consistently", () => {
+  assert.ok(html.includes('WIN${winners.length===1?"S":""} THE CUP!'));
+});
