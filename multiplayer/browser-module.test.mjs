@@ -7,6 +7,8 @@ import { Engine, RACERS, PLAYER_NAMES, GOLD, SILVER, FINISH, WILD_SPECIALS, nm }
 
 const htmlPath = fileURLToPath(new URL("../Magical Athlete — aligned to Figma mockups.html", import.meta.url));
 const html = await readFile(htmlPath, "utf8");
+const lobbyViewPath = fileURLToPath(new URL("./lobby-view.mjs", import.meta.url));
+const lobbyView = await readFile(lobbyViewPath, "utf8");
 
 test("browser entry imports the shared rules engine as a module", () => {
   assert.match(html, /<script type="module">/);
@@ -46,7 +48,7 @@ test("multiplayer board consumes authoritative movement and effect events", () =
 });
 
 test("multiplayer turn prompts use readable labels but submit original choices", () => {
-  assert.match(html, /formatPromptChoice\(activePrompt, choice\)/);
-  assert.match(html, /controller\.respondToPrompt\(choice\)/);
-  assert.match(html, /"Your turn — roll the dice"/);
+  assert.match(lobbyView, /formatPromptChoice\(activePrompt, choice\)/);
+  assert.match(lobbyView, /controller\.respondToPrompt\(choice\)/);
+  assert.match(lobbyView, /Your turn — roll the dice/);
 });
