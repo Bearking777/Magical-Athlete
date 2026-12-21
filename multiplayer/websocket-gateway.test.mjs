@@ -73,7 +73,9 @@ test("requires authentication before accepting room commands", async () => {
   assert.equal(socket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "AUTH_REQUIRED");
   authenticate(socket, "alice");
   await tick();
-  assert.equal(socket.latest(SERVER_MESSAGE_TYPES.AUTH_OK).payload.playerId, "alice");
+  const authenticated = socket.latest(SERVER_MESSAGE_TYPES.AUTH_OK);
+  assert.ok(authenticated, `Expected auth.ok; received: ${JSON.stringify(socket.sent)}`);
+  assert.equal(authenticated.payload.playerId, "alice");
   gateway.close();
 });
 
@@ -87,7 +89,9 @@ test("creates a private room and starts an authenticated two-player match", asyn
 
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName: "Alice" }, "create");
   await tick();
-  const room = host.latest(SERVER_MESSAGE_TYPES.ROOM_STATE).payload.room;
+  const roomMessage = host.latest(SERVER_MESSAGE_TYPES.ROOM_STATE);
+  assert.ok(roomMessage, `Expected room.state; received: ${JSON.stringify(host.sent)}`);
+  const room = roomMessage.payload.room;
   assert.equal(room.players[0].playerId, "alice");
 
   guest.receive(CLIENT_MESSAGE_TYPES.ROOM_JOIN, { code: room.code, displayName: "Bob" }, "join");
