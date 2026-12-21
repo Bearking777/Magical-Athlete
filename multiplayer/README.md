@@ -184,10 +184,11 @@ source, assigns verified user IDs to stable seats, enforces ready/host-start
 rules, forwards only authenticated player actions, and restores a disconnected
 player's seat and private pending prompt after reauthentication.
 
-This coordinator is deliberately in-memory. It is the application layer for a
-future server transport, not a deployed backend: production still needs durable
-room/match storage, cross-process coordination, authentication middleware,
-room expiry, and a persistent host.
+This coordinator is deliberately in-memory and is now exposed through the
+WebSocket gateway. It is a working single-process backend foundation, not a
+publicly deployed service: production still needs durable room/match storage,
+cross-process coordination, a real identity provider, room expiry, and a
+persistent host.
 
 ## Browser WebSocket client
 
