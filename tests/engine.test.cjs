@@ -170,3 +170,21 @@ test("Scoocher moves one space when another racer's power fires", async () => {
   await game.powerFired(game.racers[1]);
   assert.equal(game.racers[0].pos, 1);
 });
+
+
+test("Centaur still knocks back racers passed while crossing the finish first", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["centaur", 0, 25], ["coach", 1, 27], ["hare", 2, 29], ["gunk", 3, 0]]);
+  await game.moveRacer(game.racers[0], 5);
+  assert.equal(game.racers[0].finished, true);
+  assert.equal(game.racers[1].pos, 25);
+  assert.equal(game.racers[2].pos, 27);
+});
+
+test("Banana still trips a racer who passes it while finishing first", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["hare", 0, 25], ["banana", 1, 27], ["coach", 2, 0], ["gunk", 3, 15]]);
+  await game.moveRacer(game.racers[0], 5);
+  assert.equal(game.racers[0].finished, true);
+  assert.equal(game.racers[0].tripped, true);
+});
