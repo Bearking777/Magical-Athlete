@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAuthoritativeMatch } from "./authoritative-match.mjs";
+import { createPlayerAction } from "./protocol.mjs";
+
+test("runs a complete four-race cup with human seats and server-controlled dice", async () => {
+  let match;
+  let actionNumber = 0;
+  const prompts = [];
+  const rolls = [];
+  match = createAuthoritativeMatch({
+    roomId: "room-full-cup",
+    playerIdsBySeat: ["human-a", "human-b", null, null],
+    seed: "full-cup-seed",
+    onPrompt(prompt) {
+      prompts.push(prompt);
+      const value = prompt.type === "roll.request"
+        ? true
+        : prompt.type === "power.confirm"
+          ? false
+          : prompt.allowedChoices[0];
+      if (prompt.type === "roll.request") rolls.push(value);
+      queueMicrotask(() => match.submitAction(createPlayerAction({
+        actionId: `auto-${++actionNumber}`,
+        type: prompt.type,
+        playerId: prompt.playerId,
+        turnId: prompt.turnId,
+        value,
+      })));
+    },
+  });
+
+  const standings = await match.start();
+  assert.equal(match.getStatus(), "completed");
+  assert.equal(standings.length, 4);
+  assert.equal(prompts.some(prompt => prompt.playerId === "human-a"), true);
+  assert.equal(prompts.some(prompt => prompt.playerId === "human-b"), true);
+  assert.ok(rolls.length > 0);
+  assert.equal(rolls.every(value => value === true), true);
+  assert.equal(match.getPendingPrompt(), null);
+  assert.equal(match.getSnapshot().raceIndex, 3);
+});
+
+test("rejects unauthorized input without advancing the pending prompt", async () => {
+  let match;
+  let resolvePrompt;
+  const promptReady = new Promise(resolve => { resolvePrompt = resolve; });
+  match = createAuthoritativeMatch({
+    roomId: "room-invalid-input",
+    playerIdsBySeat: ["human-a", null, null, null],
+    seed: "invalid-input-seed",
+    onPrompt: resolvePrompt,
+  });
+  const completion = match.start();
+  const prompt = await promptReady;
+  const result = match.submitAction(createPlayerAction({
+    actionId: "wrong-user",
+    type: prompt.type,
+    playerId: "attacker",
+    turnId: prompt.turnId,
+    value: prompt.allowedChoices[0],
+  }));
+  assert.equal(result.code, "NOT_ACTIVE_PLAYER");
+  assert.equal(match.getPendingPrompt().turnId, prompt.turnId);
+  match.close("test cleanup");
+  await assert.rejects(completion, /test cleanup/);
+  assert.equal(match.getStatus(), "closed");
+});
+
+test("allows one start and exposes snapshots while a prompt is pending", async () => {
+  let resolvePrompt;
+  const promptReady = new Promise(resolve => { resolvePrompt = resolve; });
+  const match = createAuthoritativeMatch({
+    roomId: "room-start-once",
+    playerIdsBySeat: ["human-a", null, null, null],
+    seed: "start-once-seed",
+    onPrompt: resolvePrompt,
+  });
+  const completion = match.start();
+  await promptReady;
+  assert.throws(() => match.start(), /only be started once/);
+  const snapshot = match.getSnapshot();
+  assert.equal(snapshot.version, 1);
+  assert.ok(snapshot.rng);
+  match.close("test cleanup");
+  await assert.rejects(completion, /test cleanup/);
+});
+
+test("does not accept actions before start or after completion", async () => {
+  const match = createAuthoritativeMatch({
+    roomId: "room-lifecycle",
+    playerIdsBySeat: [null, null, null, null],
+    seed: "lifecycle-seed",
+  });
+  assert.equal(match.submitAction({}).code, "MATCH_NOT_RUNNING");
+  const standings = await match.start();
+  assert.equal(standings.length, 4);
+  assert.equal(match.submitAction({}).code, "MATCH_NOT_RUNNING");
+});
