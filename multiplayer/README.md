@@ -264,3 +264,7 @@ The server now forwards engine events as `{ type, data }` records instead of dro
 
 The lobby prompt renderer now uses server-provided power titles and descriptions, labels draft/race-pick rounds, translates racer IDs into the game's display names, and presents boolean choices as YES/NO or ROLL. The underlying submitted values remain the exact primitive choices authorized by the server.
 The board also highlights the active racer from authoritative `turn` events, while movement, special powers, trips, stars, and eliminations use the original presentation effects.
+
+### Shared match narration
+
+The gateway broadcasts server narration to every seated room member as `match.narration`. The browser keeps a bounded narration history with a monotonic sequence counter, updates the original ticker and match log, and avoids replaying the history after reconnect or when the rolling history window advances. Narration is informational; it cannot authorize or alter an action.
