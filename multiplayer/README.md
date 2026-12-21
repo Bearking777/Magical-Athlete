@@ -259,3 +259,7 @@ This is the first presentation bridge. Remote prompt choices currently remain in
 ### Structured authoritative events
 
 The server now forwards engine events as `{ type, data }` records instead of dropping the event payload. Clients can use the matching `move` event to distinguish a warp from normal travel, and the Pixi board plays the existing warp effect or renders power, trip, star, and elimination feedback. Events remain presentation hints only; snapshots still define the authoritative board state.
+
+### Player-facing prompt copy
+
+The lobby prompt renderer now uses server-provided power titles and descriptions, labels draft/race-pick rounds, translates racer IDs into the game's display names, and presents boolean choices as YES/NO or ROLL. The underlying submitted values remain the exact primitive choices authorized by the server.
