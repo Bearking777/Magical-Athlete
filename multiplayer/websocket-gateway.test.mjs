@@ -144,6 +144,8 @@ test("creates a private room and starts an authenticated two-player match", asyn
   activeSocket.receive(CLIENT_MESSAGE_TYPES.MATCH_ACTION, { action }, "valid");
   await tick();
   assert.equal(activeSocket.latest(SERVER_MESSAGE_TYPES.PONG).payload.accepted, true);
+  assert.ok(inactiveSocket.messages(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT).length > 1,
+    "all room members should receive subsequent authoritative snapshots");
 
   gateway.coordinator.closeMatch(room.roomId, "test cleanup");
   host.close();
