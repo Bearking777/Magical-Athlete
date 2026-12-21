@@ -531,3 +531,20 @@ test("Huge Baby blocks an exact landing one space before the finish", async () =
   assert.equal(game.racers[1].finished, false);
   assert.equal(game.raceOver, false);
 });
+
+
+test("the turn safety limit closes a stalled race cleanly", async () => {
+  const events = [];
+  const game = makeEngine({ event: async (type, data) => events.push({ type, data }) });
+  game.racers = racersAt([
+    ["coach", 0, 2],
+    ["hare", 1, 3],
+    ["gunk", 2, 4],
+    ["banana", 3, 5]
+  ]);
+  game.takeTurn = async () => {};
+  const awards = await game.runRace();
+  assert.equal(game.raceOver, true);
+  assert.equal(awards.length, 0);
+  assert.ok(events.some(event => event.type === "raceEnd"));
+});
