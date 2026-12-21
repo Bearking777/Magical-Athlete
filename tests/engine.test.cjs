@@ -365,3 +365,10 @@ test("landing exactly on Banana's space does not count as passing it", async () 
   assert.equal(game.racers[0].pos, 6);
   assert.equal(game.racers[0].tripped, false);
 });
+
+
+test("PixiJS has a secondary CDN fallback if the primary CDN is unavailable", () => {
+  assert.ok(html.includes("https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.2/pixi.min.js"));
+  assert.ok(html.includes("https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js"));
+  assert.ok(html.includes("if(!window.PIXI)document.write"));
+});
