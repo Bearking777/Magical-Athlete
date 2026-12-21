@@ -29,14 +29,18 @@ Do not place server secrets or privileged database keys in the browser HTML.
 - [x] Add deterministic draft, protocol, action-deduplication, and snapshot tests.
 - [x] Add a server-side hook adapter that routes human picks, power prompts, and roll requests through the validated input broker; the server generates die values from its seeded RNG.
 - [x] Add an in-process authoritative match runner that executes the complete four-race cup and exposes validated action submission, event callbacks, and snapshots.
-- [ ] Deploy the runner in a persistent host and add the browser's remote presentation/event transport.
+- [x] Add a browser transport wrapper for authentication, room commands, player actions, reconnect, and resync.
+- [ ] Build the visible lobby/prompt UI and connect it to the existing PixiJS presentation.
+- [ ] Deploy the runner in a persistent host with durable match recovery.
 
 ### 2. Add authoritative match coordination
 - [x] Define backend-neutral room lifecycle transitions for private room creation/join, 2–4 seats, ready checks, host-only start, disconnect, reconnect reservation, and match completion.
 - [x] Add an in-memory coordinator joining rooms to the authoritative match runner, including authenticated action identity and private prompt resync.
 - [x] Define a versioned browser/server JSON wire protocol for auth, room commands, actions, prompts, events, snapshots, and errors.
+- [x] Add an authenticated WebSocket gateway with private prompt delivery, frame-size limits, optional origin allowlisting, and per-socket rate limiting.
+- [x] Add a browser WebSocket client and synchronized client-side view model for room, prompt, event, snapshot, and standings messages.
 - [x] Add engine hooks so any configured human seat can make draft/race/power choices while the default remains single-player versus bots.
-- [ ] Connect the coordinator to a persistent WebSocket host and durable storage with authentication and realtime broadcasts.
+- [ ] Connect the gateway to a durable store and configure a real authentication provider/production origin.
 - [x] Build the authoritative game loop and route dice-roll requests, draft choices, racer picks, and power decisions through validated player intents.
 - [ ] Deploy the authoritative game loop with durable persistence and realtime broadcasts.
 - [ ] Keep the four-race cup and existing rules intact.
@@ -65,7 +69,7 @@ Do not place server secrets or privileged database keys in the browser HTML.
 
 ## Backend choice
 
-No backend or credentials are currently configured in this repository. Before implementing room networking, choose a hosted realtime service or a dedicated WebSocket server. Keep the game rules independent of that provider so the transport can be changed without rewriting gameplay.
+The repository now contains a provider-neutral Node WebSocket gateway, browser transport, and in-memory coordinator. No identity provider, database, deployment target, or credentials are configured. The host must supply a verified access-token function and durable storage before public deployment. Keep the game rules independent of that provider so the transport can be changed without rewriting gameplay.
 
 ## Current implementation notes
 
