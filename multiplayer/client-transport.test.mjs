@@ -168,3 +168,19 @@ test("rejects authentication failures and closes the unauthenticated socket", as
   assert.equal(client.isAuthenticated, false);
   assert.equal(client.getState(), "disconnected");
 });
+
+test("rejects the connection promise and closes after an authentication error", async () => {
+  FakeWebSocket.instances = [];
+  const client = createMultiplayerClient({
+    url: "wss://game.example/ws",
+    WebSocketImpl: FakeWebSocket,
+    getAccessToken: async () => "a-valid-access-token-long-enough",
+  });
+  const connecting = client.connect();
+  await tick();
+  const socket = FakeWebSocket.instances[0];
+  socket.receive(SERVER_MESSAGE_TYPES.ERROR, { code: "AUTH_FAILED", message: "Bad token" });
+  await assert.rejects(connecting, /Bad token/);
+  assert.equal(socket.readyState, 3);
+  assert.equal(client.isAuthenticated, false);
+});
