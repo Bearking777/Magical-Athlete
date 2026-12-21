@@ -79,3 +79,11 @@ test("rejects malformed and unsupported protocol messages", () => {
     actionId: "x", type: "state.replace", playerId: "p", turnId: "t", value: {}
   }), TypeError);
 });
+
+test("strips untrusted extra fields before returning a validated action", () => {
+  const action = { ...validAction(), score: 999, state: { winner: "client" } };
+  const result = validatePlayerAction(action, context);
+  assert.equal(result.ok, true);
+  assert.equal("score" in result.action, false);
+  assert.equal("state" in result.action, false);
+});
