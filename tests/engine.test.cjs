@@ -516,3 +516,18 @@ test("a sole survivor after one finisher is awarded second and closes the race",
   assert.deepEqual([...game.finished].map(r => [r.id, r.place]), [["mouth", 1], ["gunk", 2]]);
   assert.deepEqual([...awards].map(a => a.points), [3, 1]);
 });
+
+
+test("Huge Baby blocks an exact landing one space before the finish", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([
+    ["baby", 0, 29],
+    ["legs", 1, 28],
+    ["coach", 2, 10],
+    ["gunk", 3, 5]
+  ]);
+  await game.moveRacer(game.racers[1], 1);
+  assert.equal(game.racers[1].pos, 28);
+  assert.equal(game.racers[1].finished, false);
+  assert.equal(game.raceOver, false);
+});
