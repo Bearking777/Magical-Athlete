@@ -103,6 +103,7 @@ test("disconnect and authenticated reconnect preserve a reserved seat and privat
   const view = coordinator.reconnect({ roomId, authenticatedPlayerId: playerId });
   assert.equal(view.room.players.find(player => player.playerId === playerId).connected, true);
   assert.equal(view.pendingPrompt.turnId, prompt.turnId);
+  assert.equal("rng" in view.snapshot, false);
   const otherPlayerId = playerId === "user-a" ? "user-b" : "user-a";
   assert.equal(coordinator.getMatchView({
     roomId, authenticatedPlayerId: otherPlayerId,
