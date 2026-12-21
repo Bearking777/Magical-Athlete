@@ -88,7 +88,7 @@
  #panel p,#panel2 p{font-weight:600;color:#6b4423;margin:6px 0 12px;line-height:1.45;font-size:15px}
  .promptimg{height:118px;max-width:70%;object-fit:contain}
  .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 16px}
- .card{background:linear-gradient(180deg,#fffffff0,#fff6e0e8),var(--tex-paper) center/170px;border:3px solid #111;border-radius:15px 19px 14px 20px/19px 14px 20px 15px;padding:10px 8px;cursor:pointer;
+ .card{font:inherit;color:inherit;appearance:none;-webkit-appearance:none;background:linear-gradient(180deg,#fffffff0,#fff6e0e8),var(--tex-paper) center/170px;border:3px solid #111;border-radius:15px 19px 14px 20px/19px 14px 20px 15px;padding:10px 8px;cursor:pointer;
   box-shadow:0 4px 0 #111;text-align:center;min-height:48px;touch-action:manipulation;
   transition:transform .15s,box-shadow .15s,outline-color .15s;outline:4px solid transparent;animation:cardin .35s both}
  .cards .card:nth-child(2){animation-delay:.05s}.cards .card:nth-child(3){animation-delay:.1s}
@@ -1288,9 +1288,10 @@ function selectFlow(candidates,onConfirm,celebratePick=false){
   }else onConfirm(id);};
  const bar=panel.querySelector(".confirmbar");
  const paint=()=>{
-  panel.querySelectorAll(".card").forEach(c=>
-   c.classList.toggle("selected",c.dataset.id===sel),
-    c.setAttribute("aria-pressed",c.dataset.id===sel?"true":"false"));
+  panel.querySelectorAll(".card").forEach(c=>{
+   c.classList.toggle("selected",c.dataset.id===sel);
+   c.setAttribute("aria-pressed",c.dataset.id===sel?"true":"false");
+  });
   if(sel){bar.classList.add("show");
    bar.querySelector("img").src=SPRITES[sel];
    bar.querySelector(".what").innerHTML=
