@@ -60,3 +60,21 @@ test("rejects invalid event limits and connection states", () => {
   const state = createMultiplayerClientState();
   assert.throws(() => state.setConnection("online"), TypeError);
 });
+
+test("clears stale match state when switching to a different room", () => {
+  const state = createMultiplayerClientState();
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.ROOM_STATE, payload: {
+    room: { roomId: "room-a", code: "K7M4Q9" },
+  }});
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_EVENT, payload: { event: { move: 1 } } });
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT, payload: {
+    snapshot: { version: 1 }, pendingPrompt: { turnId: "old" }, matchStatus: "running",
+  }});
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.ROOM_STATE, payload: {
+    room: { roomId: "room-b", code: "R8T2V6" },
+  }});
+  assert.equal(state.getState().snapshot, null);
+  assert.equal(state.getState().pendingPrompt, null);
+  assert.equal(state.getState().events.length, 0);
+  assert.equal(state.getState().matchStatus, null);
+});
