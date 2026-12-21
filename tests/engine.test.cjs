@@ -412,3 +412,14 @@ test("tripped Hypnotist can warp a target but skips his main move", async () => 
   assert.equal(game.racers[0].pos, 5);
   assert.equal(game.racers[0].tripped, false);
 });
+
+
+test("the complete 17-racer roster has names, power descriptions, and ratings", () => {
+  assert.equal(Object.keys(RACERS).length, 17);
+  for (const [id, racer] of Object.entries(RACERS)) {
+    assert.ok(id.length > 0);
+    assert.ok(racer.name, `${id} is missing its display name`);
+    assert.ok(racer.power, `${id} is missing its power description`);
+    assert.ok(Number.isFinite(racer.rating), `${id} is missing its rating`);
+  }
+});
