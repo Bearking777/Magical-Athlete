@@ -338,13 +338,18 @@ export function createWebSocketGateway({
   }
   const wss = new WebSocketServer(socketOptions);
   wss.on("connection", socket => {
-    const session = { socket, playerId: null, displayName: null, roomId: null };
+    const session = { socket, playerId: null, displayName: null, roomId: null, messageTimes: [] };
     sessions.add(session);
     // Preserve per-connection command order. Authentication is asynchronous;
     // without a queue, a room command sent immediately after auth could race
     // the token verifier and be rejected as unauthenticated.
     session.messageQueue = Promise.resolve();
     socket.on("message", (data, isBinary) => {
+      if (!allowMessage(session)) {
+        sendError(session, "RATE_LIMITED", "Too many messages. Please slow down.");
+        try { socket.close(1008, "Rate limit exceeded."); } catch { /* ignore */ }
+        return;
+      }
       session.messageQueue = session.messageQueue.then(
         () => handleMessage(session, data, isBinary)
       ).catch(error => {
