@@ -372,3 +372,10 @@ test("PixiJS has a secondary CDN fallback if the primary CDN is unavailable", ()
   assert.ok(html.includes("https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js"));
   assert.ok(html.includes("if(!window.PIXI)document.write"));
 });
+
+
+test("racer selection cards are native keyboard-accessible buttons", () => {
+  assert.ok(html.includes('return `<button type="button" class="card ${cls}"'));
+  assert.ok(html.includes('aria-pressed="false"'));
+  assert.ok(html.includes('c.setAttribute("aria-pressed",c.dataset.id===sel?"true":"false")'));
+});
