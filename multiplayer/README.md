@@ -198,3 +198,11 @@ action commands, parses server messages, and supports explicit reconnect
 followed by `resync()`. It intentionally does not create a UI or automatically
 retry actions; the presentation layer decides when to reconnect and how to
 render room state, prompts, events, and snapshots.
+
+## Client-side synchronized state
+
+`client-state.mjs` is a small view model for the browser transport. It stores
+the authenticated identity, room state, private prompt, latest authoritative
+snapshot, standings, errors, and a bounded recent event list. It is deliberately
+separate from PixiJS so the same messages can drive a mobile-friendly lobby,
+desktop layout, or a later presentation adapter.
