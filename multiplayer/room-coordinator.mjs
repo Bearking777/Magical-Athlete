@@ -9,6 +9,7 @@ import {
   finishRoom,
 } from "./room-state.mjs";
 import { createAuthoritativeMatch } from "./authoritative-match.mjs";
+import { ACTION_PROTOCOL_VERSION, PLAYER_ACTION_TYPES } from "./protocol.mjs";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -50,6 +51,9 @@ export function createRoomCoordinator({
   generateRoomCode = secureRoomCode,
   generateRoomId = secureId,
   generateSeed = secureSeed,
+  generateActionId = secureId,
+  schedule = (callback, delay) => setTimeout(callback, delay),
+  cancelSchedule = handle => clearTimeout(handle),
   onRoomState = () => {},
   onPrompt = () => {},
   onEvent = async () => {},
@@ -59,8 +63,8 @@ export function createRoomCoordinator({
   onCallbackError = () => {},
 } = {}) {
   for (const [name, callback] of Object.entries({
-    clock, generateRoomCode, generateRoomId, generateSeed,
-    onRoomState, onPrompt, onEvent, onNarration,
+    clock, generateRoomCode, generateRoomId, generateSeed, generateActionId,
+    schedule, cancelSchedule, onRoomState, onPrompt, onEvent, onNarration,
     onMatchFinished, onMatchError, onCallbackError,
   })) {
     if (typeof callback !== "function") throw new TypeError(`${name} must be a function.`);
@@ -69,6 +73,7 @@ export function createRoomCoordinator({
   const rooms = new Map();
   const roomIdsByCode = new Map();
   const matches = new Map();
+  const fallbackTimers = new Map();
 
   function reportCallbackError(error, callbackName, roomId) {
     try { onCallbackError({ error, callbackName, roomId }); } catch { /* isolate transport callbacks */ }
@@ -78,6 +83,71 @@ export function createRoomCoordinator({
     try { onRoomState(clone(room)); } catch (error) {
       reportCallbackError(error, "onRoomState", room.roomId);
     }
+  }
+
+  function fallbackKey(roomId, playerId) {
+    return `${roomId}:${playerId}`;
+  }
+
+  function cancelFallback(roomId, playerId) {
+    const key = fallbackKey(roomId, playerId);
+    const handle = fallbackTimers.get(key);
+    if (handle !== undefined) {
+      try { cancelSchedule(handle); } catch (error) {
+        reportCallbackError(error, "cancelSchedule", roomId);
+      }
+      fallbackTimers.delete(key);
+    }
+  }
+
+  function cancelRoomFallbacks(roomId) {
+    for (const key of [...fallbackTimers.keys()]) {
+      if (key.startsWith(`${roomId}:`)) {
+        const handle = fallbackTimers.get(key);
+        try { cancelSchedule(handle); } catch (error) {
+          reportCallbackError(error, "cancelSchedule", roomId);
+        }
+        fallbackTimers.delete(key);
+      }
+    }
+  }
+
+  function scheduleFallback(roomId, playerId, reconnectExpiresAt) {
+    if (!Number.isSafeInteger(reconnectExpiresAt)) return;
+    cancelFallback(roomId, playerId);
+    const delay = Math.max(0, reconnectExpiresAt - clock());
+    const key = fallbackKey(roomId, playerId);
+    const handle = schedule(() => {
+      fallbackTimers.delete(key);
+      const room = rooms.get(roomId);
+      const player = room?.players.find(item => item.playerId === playerId);
+      const match = matches.get(roomId);
+      if (!room || room.status !== "playing" || !player || player.connected ||
+          player.reconnectExpiresAt !== reconnectExpiresAt ||
+          !match || match.getStatus() !== "running") return;
+      const prompt = match.getPendingPrompt();
+      if (!prompt || prompt.playerId !== playerId) return;
+
+      let value;
+      if (prompt.type === PLAYER_ACTION_TYPES.POWER_CONFIRM) value = false;
+      else if (prompt.type === PLAYER_ACTION_TYPES.ROLL_REQUEST) value = true;
+      else value = prompt.allowedChoices[0];
+
+      const actionId = generateActionId();
+      if (typeof actionId !== "string" || !actionId.trim()) {
+        reportCallbackError(new Error("Fallback action ID generator returned an invalid ID."), "generateActionId", roomId);
+        return;
+      }
+      match.submitAction({
+        version: ACTION_PROTOCOL_VERSION,
+        actionId,
+        type: prompt.type,
+        playerId,
+        turnId: prompt.turnId,
+        value,
+      });
+    }, delay);
+    fallbackTimers.set(key, handle);
   }
 
   function requireRoom(roomId) {
@@ -163,6 +233,12 @@ export function createRoomCoordinator({
       playerIdsBySeat,
       seed: generateSeed(),
       onPrompt: prompt => {
+        const currentRoom = rooms.get(roomId);
+        const currentPlayer = currentRoom?.players.find(player => player.playerId === prompt.playerId);
+        if (currentPlayer && !currentPlayer.connected) {
+          scheduleFallback(roomId, prompt.playerId, currentPlayer.reconnectExpiresAt);
+          return;
+        }
         try { onPrompt(roomId, prompt); } catch (error) {
           reportCallbackError(error, "onPrompt", roomId);
         }
@@ -187,6 +263,7 @@ export function createRoomCoordinator({
     completion.then(
       standings => {
         const current = rooms.get(roomId);
+        cancelRoomFallbacks(roomId);
         if (current?.status === "playing") {
           const finished = finishRoom(current, { now: clock() });
           rooms.set(roomId, finished);
@@ -197,6 +274,7 @@ export function createRoomCoordinator({
         }
       },
       error => {
+        cancelRoomFallbacks(roomId);
         try { onMatchError(roomId, error); } catch (callbackError) {
           reportCallbackError(callbackError, "onMatchError", roomId);
         }
@@ -231,11 +309,17 @@ export function createRoomCoordinator({
     });
     rooms.set(roomId, next);
     emitRoom(next);
+    const disconnectedPlayer = next.players.find(player => player.playerId === authenticatedPlayerId);
+    const pending = matches.get(roomId)?.getPendingPrompt();
+    if (pending?.playerId === authenticatedPlayerId) {
+      scheduleFallback(roomId, authenticatedPlayerId, disconnectedPlayer?.reconnectExpiresAt);
+    }
     return clone(next);
   }
 
   function reconnect({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
+    cancelFallback(roomId, authenticatedPlayerId);
     const next = reconnectPlayerState(room, {
       playerId: authenticatedPlayerId,
       authorizedPlayerId: authenticatedPlayerId,
@@ -292,6 +376,7 @@ export function createRoomCoordinator({
   }
 
   function closeMatch(roomId, reason) {
+    cancelRoomFallbacks(roomId);
     const match = matches.get(roomId);
     if (match) match.close(reason);
   }
