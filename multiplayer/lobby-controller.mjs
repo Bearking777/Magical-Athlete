@@ -48,7 +48,9 @@ export function createMultiplayerLobbyController({ client, onChange = () => {} }
       turnId: prompt.turnId,
       value,
     };
-    return client.sendAction(action);
+    const sent = client.sendAction(action);
+    if (sent) model.clearPendingPrompt(prompt.turnId);
+    return sent;
   }
 
   function dispose({ close = false } = {}) {
