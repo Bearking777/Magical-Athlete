@@ -31,7 +31,8 @@ Do not place server secrets or privileged database keys in the browser HTML.
 - [x] Add an in-process authoritative match runner that executes the complete four-race cup and exposes validated action submission, event callbacks, and snapshots.
 - [x] Add a browser transport wrapper for authentication, room commands, player actions, reconnect, and resync.
 - [x] Add an accessible DOM lobby/prompt view and observable lobby controller; the host app can mount it when auth and a WebSocket endpoint are configured.
-- [ ] Mount the lobby view inside the existing PixiJS/HTML presentation after selecting a real auth provider and endpoint.
+- [x] Add an optional Online Multiplayer entry point on the welcome screen; it mounts the responsive lobby only when the host injects a WSS URL and verified access-token provider.
+- [ ] Select and deploy a real auth provider, persistent backend, and WSS endpoint; multiplayer remains hidden until those are configured.
 - [ ] Deploy the runner in a persistent host with durable match recovery.
 
 ### 2. Add authoritative match coordination
