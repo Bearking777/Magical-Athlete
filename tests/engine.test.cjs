@@ -305,7 +305,7 @@ test("every engine event has a matching presentation handler", () => {
 
 
 test("the complete browser application script parses cleanly", () => {
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
     .map(m => m[1].trim())
     .filter(Boolean);
   assert.ok(scripts.length > 0, "the game should contain an inline application script");
