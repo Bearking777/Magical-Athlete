@@ -1213,6 +1213,10 @@ function renderMultiplayerEventEffects(events) {
  for(const event of fresh){
   const data=event&&event.data||{};
   const id=data.racer,view=id&&views[id];
+  if(event.type==="turn"&&view){
+   activeId=id;
+   for(const racerId in views)views[racerId].active.visible=racerId===id;
+  }
   if(!view)continue;
   if(event.type==="power"||event.type==="trip"){
    if(data.text)bubble(id,data.text);
