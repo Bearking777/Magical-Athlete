@@ -68,3 +68,64 @@ test("engine accepts a snapshot-capable SeededRng instance", () => {
   assert.equal(engine.rng, rng);
   assert.equal(engine.random(), expected);
 });
+
+test("default controller keeps the original player-zero-only behavior", async () => {
+  const pickedBy = [];
+  const hooks = makeHooks(() => 0.5);
+  hooks.askPick = async player => { pickedBy.push(player); return "hare"; };
+  const engine = new Engine(hooks);
+  await engine.draft();
+  assert.equal(pickedBy.every(player => player === 0), true);
+  assert.equal(pickedBy.length, 4);
+});
+
+test("draft requests picks from every seat configured as human", async () => {
+  const pickedBy = [];
+  const hooks = makeHooks(() => 0.5);
+  hooks.isHumanPlayer = () => true;
+  hooks.askPick = async (player, candidates) => {
+    pickedBy.push(player);
+    return candidates[0];
+  };
+  const engine = new Engine(hooks);
+  await engine.draft();
+  assert.equal(pickedBy.length, 16);
+  assert.deepEqual([...new Set(pickedBy)].sort(), [0, 1, 2, 3]);
+});
+
+test("race selection requests choices from human seats and keeps bots automated", async () => {
+  const pickedBy = [];
+  const hooks = makeHooks(() => 0.5);
+  hooks.isHumanPlayer = player => player === 2;
+  hooks.askPick = async (player, candidates) => {
+    pickedBy.push(player);
+    return candidates[0];
+  };
+  const engine = new Engine(hooks);
+  engine.teams = [
+    ["hare", "coach", "alchemist", "baby"],
+    ["rocket", "legs", "banana", "centaur"],
+    ["gunk", "duelist", "flipflop", "scoocher"],
+    ["romantic", "hypnotist", "mouth", "suckerfish"],
+  ];
+  await engine.pickRacers();
+  assert.deepEqual(pickedBy, [2]);
+  assert.equal(engine.racers.length, 4);
+});
+
+test("yes/no and target prompts are routed to the correct human seat", async () => {
+  const yesNoPlayers = [];
+  const targetPlayers = [];
+  const hooks = makeHooks(() => 0.5);
+  hooks.isHumanPlayer = player => player === 3;
+  hooks.askYesNo = async player => { yesNoPlayers.push(player); return true; };
+  hooks.askTarget = async player => { targetPlayers.push(player); return "hare"; };
+  const engine = new Engine(hooks);
+  assert.equal(await engine.ask({ owner: 3 }, "title", "body", () => false), true);
+  const target = await engine.askTarget(
+    { owner: 3 }, "target", [{ id: "hare" }], () => null
+  );
+  assert.equal(target.id, "hare");
+  assert.deepEqual(yesNoPlayers, [3]);
+  assert.deepEqual(targetPlayers, [3]);
+});
