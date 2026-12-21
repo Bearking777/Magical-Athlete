@@ -58,6 +58,25 @@ optional origin allowlist, and applies a per-socket message rate limit. Set
 `allowedOrigins` to the exact production browser origins; do not leave it
 unset for a public deployment.
 
+## Configure the game shell
+
+Before loading the game page, the hosting application may inject this runtime
+configuration (for example, from its own bootstrap script):
+
+```js
+window.MAGICAL_ATHLETE_MULTIPLAYER = {
+  url: "wss://your-game-domain.example/multiplayer",
+  getAccessToken: async () => identityProvider.getAccessToken(),
+};
+```
+
+`getAccessToken()` must return a short-lived access token from the signed-in
+identity provider. The game only displays its Online Multiplayer entry point
+when both values are present and the URL uses WSS. Never put a service-role key,
+private signing secret, or database credential in this browser configuration.
+If this object is absent, the multiplayer entry point remains hidden and the
+existing offline single-player flow is unaffected.
+
 ## Client message flow
 
 1. Connect to the server over WSS.
