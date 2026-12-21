@@ -31,6 +31,7 @@ const server = createServer();
 const gateway = createWebSocketGateway({
   server,
   WebSocketServer,
+  allowedOrigins: ["https://your-game-domain.example"],
   authenticateAccessToken: async accessToken => {
     // Replace with your identity provider's token-verification SDK.
     // Return { id, displayName } only after successful verification.
@@ -51,7 +52,11 @@ process.on("SIGTERM", () => {
 
 The example intentionally leaves `authProvider` and `logger` to the host
 application. Do not accept a player ID supplied in a message as an identity;
-the gateway derives it from the verified access token.
+the gateway derives it from the verified access token. The gateway enforces a
+16 KiB WebSocket payload limit, disables per-message compression, supports an
+optional origin allowlist, and applies a per-socket message rate limit. Set
+`allowedOrigins` to the exact production browser origins; do not leave it
+unset for a public deployment.
 
 ## Client message flow
 
@@ -80,8 +85,10 @@ launching publicly, add:
 - A durable reconnect credential or identity-provider session policy.
 - A shared store / single-room worker strategy if more than one server process
   will accept connections.
-- Room expiration, abuse/rate limits, origin checks, structured monitoring, and
-  graceful shutdown of active matches.
+- Durable room/match recovery after process restart, structured monitoring,
+  and graceful shutdown of active matches. Origin checks and basic per-socket
+  rate limiting are available in the gateway; production deployment must
+  configure the origin allowlist and tune limits for expected traffic.
 - Browser UI for room creation/joining, ready state, prompts, and event replay.
 
 Do not deploy the in-memory gateway as a multi-instance service or claim that
