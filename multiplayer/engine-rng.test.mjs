@@ -60,3 +60,11 @@ test("draft consumes the injected random source rather than requiring browser AP
   assert.equal(engine.teams.length, 4);
   assert.equal(engine.teams.every(team => team.length === 4), true);
 });
+
+test("engine accepts a snapshot-capable SeededRng instance", () => {
+  const rng = new SeededRng("engine-object-rng");
+  const expected = new SeededRng("engine-object-rng").next();
+  const engine = new Engine({ ...makeHooks(undefined), rng });
+  assert.equal(engine.rng, rng);
+  assert.equal(engine.random(), expected);
+});
