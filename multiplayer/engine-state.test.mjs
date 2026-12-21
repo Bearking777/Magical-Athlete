@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SeededRng } from "./seeded-rng.mjs";
-import { serializeEngineState, restoreEngineState, ENGINE_STATE_VERSION } from "./engine-state.mjs";
+import { serializeEngineState, restoreEngineState, toPublicEngineSnapshot, ENGINE_STATE_VERSION } from "./engine-state.mjs";
 
 function makeEngine(seed = "state-test") {
   return {
@@ -80,4 +80,11 @@ test("rejects snapshots whose RNG configuration cannot be restored", () => {
 test("supports compact snapshots that omit presentation log history", () => {
   const snapshot = serializeEngineState(makeEngine(), { includeLog: false });
   assert.deepEqual(snapshot.log, []);
+});
+
+test("public snapshots omit the seeded RNG state", () => {
+  const serverSnapshot = serializeEngineState(makeEngine());
+  const publicSnapshot = toPublicEngineSnapshot(serverSnapshot);
+  assert.equal("rng" in publicSnapshot, false);
+  assert.equal("rng" in serverSnapshot, true);
 });
