@@ -21,12 +21,14 @@ Do not place server secrets or privileged database keys in the browser HTML.
 ## Milestones
 
 ### 1. Prepare the rules engine
+- [x] Extract the shared rules engine into `multiplayer/engine.mjs` and import it from the browser HTML.
 - [x] Add an injectable seeded random source for draft shuffle and bot decisions, preserving the default single-player behavior.
 - [x] Route draft/race picks and power prompts through any seat configured as human; retain player-zero-only behavior by default.
 - [x] Define versioned, serializable player intents and validate them against server-owned phase, player, turn, and legal-choice context.
 - [x] Add versioned engine-state snapshots, including racer finish-order relinking and seeded RNG checkpoint/restore.
 - [x] Add deterministic draft, protocol, action-deduplication, and snapshot tests.
-- [ ] Complete the local controller extraction and route every race roll through an authoritative host interface.
+- [x] Add a server-side hook adapter that routes human picks, power prompts, and roll requests through the validated input broker; the server generates die values from its seeded RNG.
+- [ ] Wire the adapter into a deployed authoritative host and add the browser's remote presentation/event transport.
 
 ### 2. Add authoritative match coordination
 - [x] Define backend-neutral room lifecycle transitions for private room creation/join, 2–4 seats, ready checks, host-only start, disconnect, and reconnect seat reservation.
@@ -64,8 +66,7 @@ No backend or credentials are currently configured in this repository. Before im
 ## Current implementation notes
 
 The first engine-preparation slice is now present in `multiplayer/` and in the
-embedded engine. The engine remains in the original HTML file; it has not been
-fully extracted into a standalone rules package. Multiplayer seat routing is
+embedded engine. The rules engine is now extracted into `multiplayer/engine.mjs` and imported by the browser HTML. Multiplayer seat routing is
 available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be
 supplied through `hooks.rng`. The existing presentation still generates its
 own local die result, so online dice must be moved behind the authoritative
