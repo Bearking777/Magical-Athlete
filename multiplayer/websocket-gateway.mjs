@@ -305,8 +305,14 @@ export function createWebSocketGateway({
   wss.on("connection", socket => {
     const session = { socket, playerId: null, displayName: null, roomId: null };
     sessions.add(session);
+    // Preserve per-connection command order. Authentication is asynchronous;
+    // without a queue, a room command sent immediately after auth could race
+    // the token verifier and be rejected as unauthenticated.
+    session.messageQueue = Promise.resolve();
     socket.on("message", (data, isBinary) => {
-      handleMessage(session, data, isBinary).catch(error => {
+      session.messageQueue = session.messageQueue.then(
+        () => handleMessage(session, data, isBinary)
+      ).catch(error => {
         report(error, { operation: "message", playerId: session.playerId });
         sendError(session, "INTERNAL_ERROR", "The server could not process that message.");
       });
