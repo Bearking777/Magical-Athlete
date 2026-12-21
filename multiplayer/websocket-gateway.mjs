@@ -161,6 +161,7 @@ export function createWebSocketGateway({
       }
     },
     onNarration(roomId, line) {
+      broadcast(roomId, SERVER_MESSAGE_TYPES.MATCH_NARRATION, { line });
       try { coordinatorOptions.onNarration?.(roomId, line); } catch (error) {
         report(error, { operation: "onNarration", roomId });
       }
