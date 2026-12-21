@@ -423,3 +423,13 @@ test("the complete 17-racer roster has names, power descriptions, and ratings", 
     assert.ok(Number.isFinite(racer.rating), `${id} is missing its rating`);
   }
 });
+
+
+test("standings sort players by score and preserve tied scores", () => {
+  const game = makeEngine();
+  game.scores = [5, 9, 9, 2];
+  const standings = game.standings();
+  assert.deepEqual([...standings].map(row => row.player), [1, 2, 0, 3]);
+  assert.equal(standings[0].score, standings[1].score);
+  assert.equal(standings[0].score, 9);
+});
