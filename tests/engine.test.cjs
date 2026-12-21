@@ -188,3 +188,20 @@ test("Banana still trips a racer who passes it while finishing first", async () 
   assert.equal(game.racers[0].finished, true);
   assert.equal(game.racers[0].tripped, true);
 });
+
+
+test("Flip Flop only offers racers on different spaces as swap targets", async () => {
+  let offered = [];
+  const game = makeEngine({
+    askYesNo: async () => true,
+    askTarget: async (_player, _title, candidates) => {
+      offered = [...candidates];
+      return candidates[0];
+    }
+  });
+  game.racers = racersAt([["flipflop", 0, 0], ["gunk", 1, 0], ["coach", 2, 5], ["alchemist", 3, 10]]);
+  await game.takeTurn(game.racers[0]);
+  assert.deepEqual(offered.sort(), ["alchemist", "coach"]);
+  assert.equal(game.racers[0].pos, 10);
+  assert.equal(game.racers[3].pos, 0);
+});
