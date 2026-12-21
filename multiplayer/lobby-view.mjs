@@ -15,6 +15,28 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
   if (typeof onError !== "function") throw new TypeError("onError must be a function.");
 
   const doc = root.ownerDocument;
+  if (doc.head && !doc.getElementById("ma-multiplayer-lobby-styles")) {
+    const style = doc.createElement("style");
+    style.id = "ma-multiplayer-lobby-styles";
+    style.textContent = `
+      .ma-multiplayer-lobby{box-sizing:border-box;max-width:560px;max-height:90dvh;overflow:auto;margin:auto;padding:20px;background:#fff8e8;color:#302016;border:4px solid #6b4423;border-radius:20px;box-shadow:0 16px 60px #0008;font:16px/1.45 system-ui,sans-serif}
+      .ma-multiplayer-lobby *{box-sizing:border-box}
+      .ma-multiplayer-lobby h1{font-size:24px;margin:0 0 8px;font-weight:900;letter-spacing:.04em}
+      .ma-multiplayer-lobby h2{font-size:17px;margin:0 0 10px}
+      .ma-multiplayer-section{margin:14px 0;padding:14px;background:#f4e4c7;border:2px solid #b88a55;border-radius:14px}
+      .ma-multiplayer-label{display:block;margin:8px 0;font-weight:700}
+      .ma-multiplayer-label input{display:block;width:100%;margin-top:4px;padding:11px;border:2px solid #8b6845;border-radius:9px;font:inherit;background:white;color:#24180f}
+      .ma-multiplayer-button{margin:5px 6px 5px 0;padding:11px 15px;border:2px solid #4d2c1b;border-radius:999px;background:#6b4423;color:#fff;font:700 14px system-ui;cursor:pointer;min-height:44px}
+      .ma-multiplayer-button:disabled{opacity:.45;cursor:not-allowed}
+      .ma-multiplayer-error{padding:10px;background:#ffe1dc;border:1px solid #b3261e;border-radius:8px;color:#781b16}
+      .ma-multiplayer-room-code{font-size:24px;font-weight:900;letter-spacing:.16em}
+      .ma-multiplayer-lobby li{margin:5px 0}
+      #ma-multiplayer-root{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:16px;background:#160e0bbd}
+      #ma-multiplayer-close{position:fixed;z-index:10002;top:max(12px,env(safe-area-inset-top));right:12px;min-width:44px;min-height:44px;border:2px solid #fff;border-radius:50%;background:#302016;color:#fff;font-size:24px}
+      @media(max-width:520px){.ma-multiplayer-lobby{max-height:86dvh;padding:15px}.ma-multiplayer-lobby h1{font-size:21px}}
+    `;
+    doc.head.append(style);
+  }
   let displayName = "";
   let roomCode = "";
   let disposed = false;
