@@ -251,8 +251,8 @@ export function createRoomCoordinator({
           reportCallbackError(error, "onEvent", roomId);
         }
       },
-      onSnapshot: async (snapshot, event) => {
-        try { await onSnapshot(roomId, snapshot, event); } catch (error) {
+      onSnapshot: async (snapshot, event, serverSnapshot) => {
+        try { await onSnapshot(roomId, snapshot, event, serverSnapshot); } catch (error) {
           reportCallbackError(error, "onSnapshot", roomId);
         }
       },
@@ -363,7 +363,7 @@ export function createRoomCoordinator({
     const prompt = match.getPendingPrompt();
     return {
       room: clone(room),
-      snapshot: match.getSnapshot(),
+      snapshot: match.getPublicSnapshot(),
       pendingPrompt: prompt?.playerId === authenticatedPlayerId ? prompt : null,
       matchStatus: match.getStatus(),
     };
