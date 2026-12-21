@@ -28,13 +28,15 @@ Do not place server secrets or privileged database keys in the browser HTML.
 - [x] Add versioned engine-state snapshots, including racer finish-order relinking and seeded RNG checkpoint/restore.
 - [x] Add deterministic draft, protocol, action-deduplication, and snapshot tests.
 - [x] Add a server-side hook adapter that routes human picks, power prompts, and roll requests through the validated input broker; the server generates die values from its seeded RNG.
-- [ ] Wire the adapter into a deployed authoritative host and add the browser's remote presentation/event transport.
+- [x] Add an in-process authoritative match runner that executes the complete four-race cup and exposes validated action submission, event callbacks, and snapshots.
+- [ ] Deploy the runner in a persistent host and add the browser's remote presentation/event transport.
 
 ### 2. Add authoritative match coordination
 - [x] Define backend-neutral room lifecycle transitions for private room creation/join, 2–4 seats, ready checks, host-only start, disconnect, and reconnect seat reservation.
 - [x] Add engine hooks so any configured human seat can make draft/race/power choices while the default remains single-player versus bots.
 - [ ] Connect room transitions to a trusted backend with unique room codes, authentication, persistence, and realtime broadcasts.
-- [ ] Run the game loop on an authoritative host and route dice rolls, draft choices, and all power decisions through validated player intents.
+- [x] Build the authoritative game loop and route dice-roll requests, draft choices, racer picks, and power decisions through validated player intents.
+- [ ] Deploy the authoritative game loop with durable persistence and realtime broadcasts.
 - [ ] Keep the four-race cup and existing rules intact.
 
 ### 3. Add reliability and identity
