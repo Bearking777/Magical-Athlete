@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { Engine, RACERS, PLAYER_NAMES, GOLD, SILVER, FINISH, WILD_SPECIALS, nm } from "./engine.mjs";
 
 const htmlPath = fileURLToPath(new URL("../Magical Athlete — aligned to Figma mockups.html", import.meta.url));
 const html = await readFile(htmlPath, "utf8");
@@ -22,4 +23,15 @@ test("browser entry JavaScript parses after removing its static import", () => {
   const withoutImports = source.replace(/^import\s+\{[^}]+\}\s+from\s+["'][^"']+["'];\s*$/m, "");
   assert.doesNotMatch(withoutImports, /^import\s/m);
   assert.doesNotThrow(() => new vm.Script(withoutImports));
+});
+
+test("shared engine exports every symbol imported by the browser entry", () => {
+  assert.equal(typeof Engine, "function");
+  assert.ok(RACERS.hare);
+  assert.equal(PLAYER_NAMES.length, 4);
+  assert.equal(GOLD.length, 4);
+  assert.equal(SILVER.length, 4);
+  assert.equal(FINISH, 30);
+  assert.ok(WILD_SPECIALS[4]);
+  assert.equal(nm("hare"), RACERS.hare.name);
 });
