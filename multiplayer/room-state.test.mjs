@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createRoomState, joinRoom, setPlayerReady, canStartRoom, startRoom,
-  disconnectPlayer, reconnectPlayer, leaveWaitingRoom,
+  disconnectPlayer, reconnectPlayer, leaveWaitingRoom, finishRoom,
 } from "./room-state.mjs";
 
 const create = () => createRoomState({
@@ -123,4 +123,15 @@ test("rejects unreasonable reconnect windows", () => {
   assert.throws(() => disconnectPlayer(join(create(), "p2"), {
     playerId: "p2", now: 120, reconnectWindowMs: 10
   }), /between one second/);
+});
+
+test("marks a playing room finished after the cup completes", () => {
+  let room = join(create(), "p2");
+  room = setPlayerReady(room, { playerId: "p1", ready: true, now: 120 });
+  room = setPlayerReady(room, { playerId: "p2", ready: true, now: 130 });
+  room = startRoom(room, { playerId: "p1", now: 140 });
+  const finished = finishRoom(room, { now: 900 });
+  assert.equal(finished.status, "finished");
+  assert.equal(finished.finishedAt, 900);
+  assert.throws(() => finishRoom(finished, { now: 901 }), /playing room/);
 });
