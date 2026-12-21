@@ -44,7 +44,9 @@ function assertRoom(room) {
         !Number.isInteger(player.seat) || player.seat < 0 ||
         player.seat >= ROOM_LIMITS.maxPlayers ||
         ids.has(player.playerId) || seats.has(player.seat) ||
-        typeof player.ready !== "boolean" || typeof player.connected !== "boolean") {
+        typeof player.ready !== "boolean" || typeof player.connected !== "boolean" ||
+        (player.disconnectedAt !== null && !Number.isSafeInteger(player.disconnectedAt)) ||
+        (player.reconnectExpiresAt !== null && !Number.isSafeInteger(player.reconnectExpiresAt))) {
       throw new TypeError("Room player seats are malformed or duplicated.");
     }
     ids.add(player.playerId);
@@ -88,6 +90,7 @@ export function createRoomState({ roomId, code, hostPlayerId, hostDisplayName, n
       ready: false,
       connected: true,
       disconnectedAt: null,
+      reconnectExpiresAt: null,
     }],
   };
 }
@@ -120,6 +123,7 @@ export function joinRoom(room, { playerId, displayName, now }) {
     ready: false,
     connected: true,
     disconnectedAt: null,
+    reconnectExpiresAt: null,
   });
   next.updatedAt = now;
   return assertRoom(next);
@@ -161,10 +165,14 @@ export function startRoom(room, { playerId, now }) {
   return assertRoom(next);
 }
 
-export function disconnectPlayer(room, { playerId, now }) {
+export function disconnectPlayer(room, { playerId, now, reconnectWindowMs = 120000 }) {
   assertRoom(room);
   playerId = requireString(playerId, "playerId", PLAYER_ID_MAX);
   requireTime(now);
+  if (!Number.isSafeInteger(reconnectWindowMs) || reconnectWindowMs < 1000 ||
+      reconnectWindowMs > 24 * 60 * 60 * 1000) {
+    throw new RangeError("reconnectWindowMs must be between one second and 24 hours.");
+  }
   if (room.status === "closed") throw new Error("Room is closed.");
   const next = copyRoom(room);
   const player = findPlayer(next, playerId);
@@ -172,6 +180,7 @@ export function disconnectPlayer(room, { playerId, now }) {
   player.connected = false;
   player.ready = false;
   player.disconnectedAt = now;
+  player.reconnectExpiresAt = now + reconnectWindowMs;
   next.updatedAt = now;
   return assertRoom(next);
 }
@@ -190,8 +199,12 @@ export function reconnectPlayer(room, { playerId, authorizedPlayerId, now }) {
   const next = copyRoom(room);
   const player = findPlayer(next, playerId);
   if (!player) throw new Error("No reserved seat exists for this player.");
+  if (!player.connected && (player.reconnectExpiresAt === null || now > player.reconnectExpiresAt)) {
+    throw new Error("Reconnect window has expired.");
+  }
   player.connected = true;
   player.disconnectedAt = null;
+  player.reconnectExpiresAt = null;
   if (next.status === "waiting") player.ready = false;
   next.updatedAt = now;
   return assertRoom(next);
