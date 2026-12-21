@@ -199,7 +199,7 @@ export function reconnectPlayer(room, { playerId, authorizedPlayerId, now }) {
   const next = copyRoom(room);
   const player = findPlayer(next, playerId);
   if (!player) throw new Error("No reserved seat exists for this player.");
-  if (!player.connected && (player.reconnectExpiresAt === null || now > player.reconnectExpiresAt)) {
+  if (!player.connected && (player.reconnectExpiresAt === null || now >= player.reconnectExpiresAt)) {
     throw new Error("Reconnect window has expired.");
   }
   player.connected = true;
