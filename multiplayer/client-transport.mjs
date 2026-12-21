@@ -43,10 +43,17 @@ export function createMultiplayerClient({
   let authenticated = false;
   let state = "disconnected";
   let requestNumber = 0;
+  const messageListeners = new Set();
+  const stateListeners = new Set();
 
   function setState(next) {
     state = next;
     safeCallback(onState, next);
+    for (const listener of messageSafeSnapshot(stateListeners)) safeCallback(listener, next);
+  }
+
+  function messageSafeSnapshot(listeners) {
+    return [...listeners];
   }
 
   function report(error) {
@@ -111,6 +118,7 @@ export function createMultiplayerClient({
           try { current.close(4003, "Authentication failed."); } catch { /* ignore */ }
         }
         safeCallback(onMessage, message);
+        for (const listener of messageSafeSnapshot(messageListeners)) safeCallback(listener, message);
       };
 
       current.onerror = event => {
@@ -127,6 +135,18 @@ export function createMultiplayerClient({
     });
   }
 
+  function subscribe(listener) {
+    if (typeof listener !== "function") throw new TypeError("Message listener must be a function.");
+    messageListeners.add(listener);
+    return () => messageListeners.delete(listener);
+  }
+
+  function subscribeState(listener) {
+    if (typeof listener !== "function") throw new TypeError("State listener must be a function.");
+    stateListeners.add(listener);
+    return () => stateListeners.delete(listener);
+  }
+
   function close(code = 1000, reason = "Client closed connection.") {
     authenticated = false;
     if (socket && socket.readyState !== SOCKET_CLOSED) socket.close(code, reason);
@@ -136,6 +156,8 @@ export function createMultiplayerClient({
   return Object.freeze({
     connect,
     close,
+    subscribe,
+    subscribeState,
     createRoom: displayName => send(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName }),
     joinRoom: (code, displayName) => send(CLIENT_MESSAGE_TYPES.ROOM_JOIN, { code, displayName }),
     setReady: ready => send(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready }),
