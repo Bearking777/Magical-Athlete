@@ -457,3 +457,23 @@ test("Flip Flop cannot swap onto Huge Baby's occupied space", async () => {
   assert.equal(game.racers[1].pos, 5);
   assert.notEqual(game.racers[0].pos, game.racers[1].pos);
 });
+
+
+test("Huge Baby does not block the Start or Finish spaces", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["baby", 0, 0], ["legs", 1, 1], ["coach", 2, 28], ["gunk", 3, 10]]);
+  await game.moveRacer(game.racers[1], -1);
+  assert.equal(game.racers[1].pos, 0);
+  game.racers[0].pos = 29;
+  await game.moveRacer(game.racers[2], 2);
+  assert.equal(game.racers[2].pos, FINISH);
+  assert.equal(game.racers[2].finished, true);
+});
+
+test("Banana does not trip a racer who lands exactly on its space", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["legs", 0, 4], ["banana", 1, 5], ["coach", 2, 0], ["gunk", 3, 10]]);
+  await game.moveRacer(game.racers[0], 1);
+  assert.equal(game.racers[0].pos, 5);
+  assert.equal(game.racers[0].tripped, false);
+});
