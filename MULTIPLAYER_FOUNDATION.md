@@ -29,11 +29,11 @@ Do not place server secrets or privileged database keys in the browser HTML.
 - [ ] Complete the local controller extraction and route every race roll through an authoritative host interface.
 
 ### 2. Add authoritative match coordination
-- Create and join private rooms using short room codes.
-- Support 2–4 human players and a ready check before starting.
-- Validate that only the active player can submit the current action.
-- Broadcast approved state changes and presentation events.
-- Keep the four-race cup and existing rules intact.
+- [x] Define backend-neutral room lifecycle transitions for private room creation/join, 2–4 seats, ready checks, host-only start, disconnect, and reconnect seat reservation.
+- [x] Add engine hooks so any configured human seat can make draft/race/power choices while the default remains single-player versus bots.
+- [ ] Connect room transitions to a trusted backend with unique room codes, authentication, persistence, and realtime broadcasts.
+- [ ] Run the game loop on an authoritative host and route dice rolls, draft choices, and all power decisions through validated player intents.
+- [ ] Keep the four-race cup and existing rules intact.
 
 ### 3. Add reliability and identity
 - Issue reconnect tokens and restore a player's seat after a temporary disconnect.
@@ -70,3 +70,7 @@ available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be
 supplied through `hooks.rng`. The existing presentation still generates its
 own local die result, so online dice must be moved behind the authoritative
 server/controller before public multiplayer release.
+
+The room module is currently a pure state machine, not a deployed room service.
+Reconnect authorization, code uniqueness, expiry, persistence, and realtime
+broadcasts still require a trusted backend implementation.
