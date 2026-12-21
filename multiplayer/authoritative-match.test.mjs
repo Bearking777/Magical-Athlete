@@ -7,6 +7,7 @@ test("runs a complete four-race cup with human seats and server-controlled dice"
   let match;
   let actionNumber = 0;
   const prompts = [];
+  const snapshots = [];
   const rolls = [];
   match = createAuthoritativeMatch({
     roomId: "room-full-cup",
@@ -28,6 +29,7 @@ test("runs a complete four-race cup with human seats and server-controlled dice"
         value,
       })));
     },
+    onSnapshot(snapshot) { snapshots.push(snapshot); },
   });
 
   const standings = await match.start();
@@ -38,6 +40,8 @@ test("runs a complete four-race cup with human seats and server-controlled dice"
   assert.ok(rolls.length > 0);
   assert.equal(rolls.every(value => value === true), true);
   assert.equal(match.getPendingPrompt(), null);
+  assert.ok(snapshots.length > 0);
+  assert.equal(snapshots.every(snapshot => snapshot.log.length === 0), true);
   assert.equal(match.getSnapshot().raceIndex, 3);
 });
 
