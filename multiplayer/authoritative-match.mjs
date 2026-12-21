@@ -1,0 +1,105 @@
+import { Engine } from "./engine.mjs";
+import { SeededRng } from "./seeded-rng.mjs";
+import { createInputBroker } from "./input-broker.mjs";
+import { createMultiplayerEngineHooks } from "./multiplayer-engine-hooks.mjs";
+import { serializeEngineState } from "./engine-state.mjs";
+
+/**
+ * Run one authoritative four-race cup in a long-lived server process.
+ *
+ * Keep this instance alive for the duration of the match. The caller owns
+ * transport, durable persistence, reconnect credentials, and event delivery.
+ */
+export function createAuthoritativeMatch({
+  roomId,
+  playerIdsBySeat,
+  seed,
+  onPrompt = () => {},
+  onEvent = async () => {},
+  onNarration = () => {},
+}) {
+  if (typeof roomId !== "string" || !roomId.trim()) {
+    throw new TypeError("roomId is required.");
+  }
+  if (typeof seed !== "string" && !(typeof seed === "number" && Number.isFinite(seed))) {
+    throw new TypeError("seed must be a string or finite number.");
+  }
+  if (typeof onPrompt !== "function" || typeof onEvent !== "function" ||
+      typeof onNarration !== "function") {
+    throw new TypeError("Match callbacks must be functions.");
+  }
+
+  const rng = new SeededRng(seed);
+  const broker = createInputBroker({ onPrompt });
+  const hooks = createMultiplayerEngineHooks({
+    broker,
+    rng,
+    playerIdsBySeat,
+    say: onNarration,
+    event: onEvent,
+  });
+  const engine = new Engine(hooks);
+
+  let status = "created";
+  let completionPromise = null;
+  let failure = null;
+
+  async function runCup() {
+    await engine.draft();
+    for (let race = 0; race < 4; race++) {
+      engine.raceIndex = race;
+      await engine.pickRacers();
+      await engine.runRace();
+    }
+    return engine.standings();
+  }
+
+  function start() {
+    if (status !== "created") throw new Error("Match can only be started once.");
+    status = "running";
+    completionPromise = runCup().then(
+      standings => {
+        if (status !== "closed") status = "completed";
+        return standings;
+      },
+      error => {
+        failure = error;
+        if (status !== "closed") status = "failed";
+        throw error;
+      }
+    );
+    // Attach a handler so a transport-driven caller can retain the promise
+    // without producing an unhandled rejection if the match fails asynchronously.
+    completionPromise.catch(() => {});
+    return completionPromise;
+  }
+
+  function submitAction(action) {
+    if (status !== "running") {
+      return {
+        ok: false,
+        code: "MATCH_NOT_RUNNING",
+        message: "The match is not accepting player actions.",
+      };
+    }
+    return broker.submit(action);
+  }
+
+  function close(reason = "Match closed by the host.") {
+    if (status === "completed" || status === "failed" || status === "closed") return;
+    status = "closed";
+    broker.close(reason);
+  }
+
+  return Object.freeze({
+    roomId,
+    start,
+    submitAction,
+    close,
+    getStatus: () => status,
+    getSnapshot: () => serializeEngineState(engine),
+    getPendingPrompt: () => broker.getPendingPrompt(),
+    getFailure: () => failure,
+    getCompletion: () => completionPromise,
+  });
+}
