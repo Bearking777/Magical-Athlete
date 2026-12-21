@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { createWebSocketGateway } from "./websocket-gateway.mjs";
+import { WIRE_PROTOCOL_VERSION, CLIENT_MESSAGE_TYPES, SERVER_MESSAGE_TYPES } from "./wire-protocol.mjs";
+
+class FakeSocket extends EventEmitter {
+  constructor() {
+    super();
+    this.readyState = 1;
+    this.sent = [];
+  }
+  send(value) { this.sent.push(JSON.parse(value)); }
+  close(code = 1000, reason = "") {
+    if (this.readyState !== 1) return;
+    this.readyState = 3;
+    this.emit("close", code, Buffer.from(reason));
+  }
+  receive(type, payload = {}, requestId = "req-1") {
+    this.emit("message", Buffer.from(JSON.stringify({
+      version: WIRE_PROTOCOL_VERSION, type, payload, requestId,
+    })), false);
+  }
+  messages(type) { return this.sent.filter(message => message.type === type); }
+  latest(type) { return this.messages(type).at(-1); }
+}
+
+class FakeWebSocketServer extends EventEmitter {
+  constructor(options) {
+    super();
+    this.options = options;
+    FakeWebSocketServer.latest = this;
+  }
+  close(callback) { callback?.(); }
+  connect() {
+    const socket = new FakeSocket();
+    this.emit("connection", socket);
+    return socket;
+  }
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function makeGateway() {
+  let roomCode = 0;
+  let roomId = 0;
+  return createWebSocketGateway({
+    server: {},
+    WebSocketServer: FakeWebSocketServer,
+    authenticateAccessToken: async token => {
+      if (!token.startsWith("valid-token-")) return null;
+      const id = token.slice("valid-token-".length);
+      return { id, displayName: id.toUpperCase() };
+    },
+    coordinatorOptions: {
+      clock: (() => { let now = 100; return () => now++; })(),
+      generateRoomCode: () => ["K7M4Q9", "R8T2V6"][roomCode++],
+      generateRoomId: () => `gateway-room-${++roomId}`,
+      generateSeed: () => "gateway-test-seed",
+    },
+  });
+}
+
+function authenticate(socket, playerId) {
+  socket.receive(CLIENT_MESSAGE_TYPES.AUTH, { accessToken: `valid-token-${playerId}` });
+}
+
+test("requires authentication before accepting room commands", async () => {
+  const gateway = makeGateway();
+  const socket = gateway.webSocketServer.connect();
+  socket.receive(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName: "Intruder" });
+  await tick();
+  assert.equal(socket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "AUTH_REQUIRED");
+  authenticate(socket, "alice");
+  await tick();
+  assert.equal(socket.latest(SERVER_MESSAGE_TYPES.AUTH_OK).payload.playerId, "alice");
+  gateway.close();
+});
+
+test("creates a private room and starts an authenticated two-player match", async () => {
+  const gateway = makeGateway();
+  const host = gateway.webSocketServer.connect();
+  const guest = gateway.webSocketServer.connect();
+  authenticate(host, "alice");
+  authenticate(guest, "bob");
+  await tick();
+
+  host.receive(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName: "Alice" }, "create");
+  await tick();
+  const room = host.latest(SERVER_MESSAGE_TYPES.ROOM_STATE).payload.room;
+  assert.equal(room.players[0].playerId, "alice");
+
+  guest.receive(CLIENT_MESSAGE_TYPES.ROOM_JOIN, { code: room.code, displayName: "Bob" }, "join");
+  await tick();
+  host.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
+  guest.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
+  await tick();
+  host.receive(CLIENT_MESSAGE_TYPES.ROOM_START, {});
+  await tick();
+  await tick();
+
+  const prompt = host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt ??
+    guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt;
+  assert.ok(prompt, "the server should publish the first authoritative prompt");
+  const activeSocket = prompt.playerId === "alice" ? host : guest;
+  const inactiveSocket = prompt.playerId === "alice" ? guest : host;
+  assert.equal(activeSocket.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT).payload.prompt.turnId, prompt.turnId);
+  assert.equal(inactiveSocket.messages(SERVER_MESSAGE_TYPES.MATCH_PROMPT).length, 0);
+
+  const action = {
+    version: 1, actionId: "gateway-action-1", type: prompt.type,
+    playerId: "spoofed-client-id", turnId: prompt.turnId,
+    value: prompt.allowedChoices[0],
+  };
+  inactiveSocket.receive(CLIENT_MESSAGE_TYPES.MATCH_ACTION, { action }, "spoof");
+  await tick();
+  assert.equal(inactiveSocket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "NOT_ACTIVE_PLAYER");
+
+  activeSocket.receive(CLIENT_MESSAGE_TYPES.MATCH_ACTION, { action }, "valid");
+  await tick();
+  assert.equal(activeSocket.latest(SERVER_MESSAGE_TYPES.PONG).payload.accepted, true);
+
+  gateway.coordinator.closeMatch(room.roomId, "test cleanup");
+  host.close();
+  guest.close();
+  gateway.close();
+});
