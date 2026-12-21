@@ -30,3 +30,23 @@ node --test multiplayer/seeded-rng.test.mjs
 ## Integration status
 
 This module is an isolated foundation and is not wired into the existing HTML game yet. The current game still uses its original random calls. The next engine-refactor change must inject this RNG into the existing draft, bot decisions, and game mechanics, then run regression checks to confirm single-player behavior is preserved.
+## Player-action protocol
+
+`protocol.mjs` defines versioned player intents for draft picks, race picks,
+power confirmations, and target selections. A client sends only its requested
+choice; it never sends a replacement game state or trusted score/movement data.
+
+The authoritative host must build the validation context from its live state:
+the current phase, active player, turn identifier, and legal choices. It then
+calls `validatePlayerAction(action, context)` before applying the corresponding
+game rule. A production server should also persist or cache `actionId` values
+to make retries idempotent.
+
+Run the protocol tests with:
+
+```sh
+node --test multiplayer/protocol.test.mjs
+```
+
+These protocol modules are still groundwork: the existing single-player HTML
+engine has not yet been switched over to send or receive these actions.
