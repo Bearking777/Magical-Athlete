@@ -387,3 +387,28 @@ test("racer selection cards are real buttons and expose their selected state to 
   assert.ok(html.includes('c.setAttribute("aria-pressed",c.dataset.id===sel?"true":"false")'));
   assert.ok(html.includes('c.classList.toggle("selected",c.dataset.id===sel);'));
 });
+
+
+test("tripped Cheerleader still rallies the back of the pack but skips her main move", async () => {
+  const game = makeEngine({ askYesNo: async () => true, roll: async () => 3 });
+  game.racers = racersAt([["cheerleader", 0, 5], ["gunk", 1, 0], ["coach", 2, 4], ["alchemist", 3, 3]]);
+  game.racers[0].tripped = true;
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[1].pos, 2);
+  assert.equal(game.racers[0].pos, 6);
+  assert.equal(game.racers[0].tripped, false);
+});
+
+test("tripped Hypnotist can warp a target but skips his main move", async () => {
+  const game = makeEngine({
+    askYesNo: async () => true,
+    askTarget: async () => "coach",
+    roll: async () => 3
+  });
+  game.racers = racersAt([["hypnotist", 0, 5], ["coach", 1, 10], ["gunk", 2, 0], ["alchemist", 3, 15]]);
+  game.racers[0].tripped = true;
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[1].pos, 5);
+  assert.equal(game.racers[0].pos, 5);
+  assert.equal(game.racers[0].tripped, false);
+});
