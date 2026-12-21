@@ -115,3 +115,58 @@ test("Banana trips racers that pass over its space", async () => {
   assert.equal(game.racers[0].pos, 6);
   assert.equal(game.racers[0].tripped, true);
 });
+
+
+test("Centaur knocks back every racer he passes", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["centaur", 0, 5], ["coach", 1, 7], ["hare", 2, 9], ["gunk", 3, 0]]);
+  await game.moveRacer(game.racers[0], 5);
+  assert.equal(game.racers[0].pos, 10);
+  assert.equal(game.racers[1].pos, 5);
+  assert.equal(game.racers[2].pos, 7);
+});
+
+test("Coach and Gunk movement modifiers combine with Hare's bonus", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["hare", 0, 5], ["coach", 1, 5], ["gunk", 2, 0], ["alchemist", 3, 0]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[0].pos, 10);
+});
+
+test("Hare skips her main move when she starts alone in the lead", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["hare", 0, 10], ["coach", 1, 9], ["gunk", 2, 8], ["alchemist", 3, 7]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[0].pos, 10);
+});
+
+test("Rocket Scientist doubles the roll and becomes tripped afterward", async () => {
+  const game = makeEngine({ askYesNo: async () => true });
+  game.racers = racersAt([["rocket", 0, 0], ["coach", 1, 20], ["gunk", 2, 0], ["alchemist", 3, 0]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[0].pos, 6);
+  assert.equal(game.racers[0].tripped, true);
+});
+
+test("Romantic advances when another racer stops beside her", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["romantic", 0, 2], ["coach", 1, 0], ["gunk", 2, 10], ["alchemist", 3, 15]]);
+  await game.moveRacer(game.racers[1], 2);
+  assert.equal(game.racers[0].pos, 4);
+  assert.equal(game.racers[1].pos, 2);
+});
+
+test("Suckerfish can follow a racer leaving its space", async () => {
+  const game = makeEngine({ askYesNo: async () => true });
+  game.racers = racersAt([["suckerfish", 0, 0], ["coach", 1, 0], ["gunk", 2, 10], ["alchemist", 3, 15]]);
+  await game.moveRacer(game.racers[1], 3);
+  assert.equal(game.racers[0].pos, 3);
+  assert.equal(game.racers[1].pos, 3);
+});
+
+test("Scoocher moves one space when another racer's power fires", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["scoocher", 0, 0], ["alchemist", 1, 0], ["gunk", 2, 10], ["coach", 3, 15]]);
+  await game.powerFired(game.racers[1]);
+  assert.equal(game.racers[0].pos, 1);
+});
