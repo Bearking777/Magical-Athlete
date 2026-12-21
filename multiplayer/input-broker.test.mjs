@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createInputBroker } from "./input-broker.mjs";
+import { createPlayerAction, PLAYER_ACTION_TYPES } from "./protocol.mjs";
+
+test("publishes a prompt and resolves it with an authorized player's choice", async () => {
+  let published;
+  const broker = createInputBroker({ onPrompt: prompt => { published = prompt; } });
+  const pending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.DRAFT_PICK,
+    playerId: "p1",
+    allowedChoices: ["hare", "rocket"],
+    metadata: { round: 1 },
+  });
+  assert.equal(published.playerId, "p1");
+  const result = broker.submit(createPlayerAction({
+    actionId: "a1", type: PLAYER_ACTION_TYPES.DRAFT_PICK,
+    playerId: "p1", turnId: published.turnId, value: "rocket",
+  }));
+  assert.equal(result.ok, true);
+  assert.equal(await pending, "rocket");
+  assert.equal(broker.getPendingPrompt(), null);
+});
+
+test("rejects wrong-player and illegal choices without clearing the prompt", async () => {
+  const broker = createInputBroker();
+  const pending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.RACE_PICK,
+    playerId: "p2",
+    allowedChoices: ["hare"],
+  });
+  const prompt = broker.getPendingPrompt();
+  assert.equal(broker.submit(createPlayerAction({
+    actionId: "wrong-player", type: PLAYER_ACTION_TYPES.RACE_PICK,
+    playerId: "p3", turnId: prompt.turnId, value: "hare",
+  })).code, "NOT_ACTIVE_PLAYER");
+  assert.equal(broker.submit(createPlayerAction({
+    actionId: "bad-choice", type: PLAYER_ACTION_TYPES.RACE_PICK,
+    playerId: "p2", turnId: prompt.turnId, value: "rocket",
+  })).code, "ILLEGAL_CHOICE");
+  assert.equal(broker.getPendingPrompt().turnId, prompt.turnId);
+  broker.submit(createPlayerAction({
+    actionId: "good-choice", type: PLAYER_ACTION_TYPES.RACE_PICK,
+    playerId: "p2", turnId: prompt.turnId, value: "hare",
+  }));
+  assert.equal(await pending, "hare");
+});
+
+test("prevents overlapping prompts", async () => {
+  const broker = createInputBroker();
+  const pending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.POWER_CONFIRM,
+    playerId: "p1",
+    allowedChoices: [true, false],
+  });
+  assert.throws(() => broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.POWER_CONFIRM,
+    playerId: "p2",
+    allowedChoices: [true, false],
+  }), /already pending/);
+  broker.cancelPending();
+  await assert.rejects(pending, /cancelled/);
+});
+
+test("marks exact retries as duplicates and rejects action ID reuse", async () => {
+  const broker = createInputBroker();
+  const pending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.POWER_CONFIRM,
+    playerId: "p1",
+    allowedChoices: [true, false],
+  });
+  const prompt = broker.getPendingPrompt();
+  const action = createPlayerAction({
+    actionId: "same-id", type: PLAYER_ACTION_TYPES.POWER_CONFIRM,
+    playerId: "p1", turnId: prompt.turnId, value: true,
+  });
+  assert.equal(broker.submit(action).duplicate, false);
+  assert.equal(await pending, true);
+  assert.equal(broker.submit(action).duplicate, true);
+  assert.equal(broker.submit({ ...action, value: false }).code, "ACTION_ID_REUSE");
+});
+
+test("supports roll-request intents without allowing a client to choose the die result", async () => {
+  const broker = createInputBroker();
+  const pending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.ROLL_REQUEST,
+    playerId: "p1",
+    allowedChoices: [true],
+  });
+  const prompt = broker.getPendingPrompt();
+  assert.equal(broker.submit(createPlayerAction({
+    actionId: "roll-1", type: PLAYER_ACTION_TYPES.ROLL_REQUEST,
+    playerId: "p1", turnId: prompt.turnId, value: 6,
+  })).code, "ILLEGAL_CHOICE");
+  broker.submit(createPlayerAction({
+    actionId: "roll-2", type: PLAYER_ACTION_TYPES.ROLL_REQUEST,
+    playerId: "p1", turnId: prompt.turnId, value: true,
+  }));
+  assert.equal(await pending, true);
+});
+
+test("cancels and closes safely", async () => {
+  const broker = createInputBroker();
+  const pending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.DRAFT_PICK, playerId: "p1", allowedChoices: ["hare"],
+  });
+  assert.equal(broker.cancelPending("timeout"), true);
+  await assert.rejects(pending, /timeout/);
+  broker.close();
+  assert.equal(broker.isClosed, true);
+  assert.throws(() => broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.DRAFT_PICK, playerId: "p1", allowedChoices: ["hare"],
+  }), /closed/);
+});
