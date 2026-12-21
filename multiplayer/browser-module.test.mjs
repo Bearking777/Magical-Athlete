@@ -45,6 +45,8 @@ test("multiplayer board consumes authoritative movement and effect events", () =
   assert.match(html, /renderMultiplayerEventEffects\(state\.events\|\|\[\]\)/);
   assert.match(html, /event\.type==="star"/);
   assert.match(html, /event\.type==="eliminate"/);
+  assert.match(html, /renderMultiplayerNarration\(state\)/);
+  assert.match(html, /state\.narrationSequence/);
 });
 
 test("multiplayer turn prompts use readable labels but submit original choices", () => {
