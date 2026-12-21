@@ -76,3 +76,8 @@ test("rejects snapshots whose RNG configuration cannot be restored", () => {
   const noRngSnapshot = { ...snapshot, rng: null };
   assert.doesNotThrow(() => restoreEngineState(noRng, noRngSnapshot));
 });
+
+test("supports compact snapshots that omit presentation log history", () => {
+  const snapshot = serializeEngineState(makeEngine(), { includeLog: false });
+  assert.deepEqual(snapshot.log, []);
+});
