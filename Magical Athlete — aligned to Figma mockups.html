@@ -1282,7 +1282,6 @@ function renderMultiplayerBoard(state) {
   }
   view.crown.visible=leaders.length===1&&leaders[0].id===racer.id;
   view.zzz.visible=racer.tripped&&!racer.finished&&!racer.eliminated;
-  view.active.visible=false;
  }
  $("scores").innerHTML=model.scores.map((score,seat)=>
   `<span class="score" style="border-color:${OWNER_CSS[seat]}"><span class="dot" style="background:${OWNER_CSS[seat]}"></span>${PLAYER_NAMES[seat]} <b>${score}</b></span>`).join("");
