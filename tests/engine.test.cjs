@@ -332,3 +332,19 @@ test("Gunk reduces every other racer's move by one without creating negative mov
   assert.match(logs.join(" "), /rolls 1/);
   assert.equal(game.racers[1].pos, 0);
 });
+
+
+test("mobile canvas input cleans up cancelled pointers and responds to viewport changes", () => {
+  assert.ok(html.includes('app.view.addEventListener("pointerdown"'));
+  assert.ok(html.includes('app.view.addEventListener("pointerup",endPointer)'));
+  assert.ok(html.includes('app.view.addEventListener("pointercancel",endPointer)'));
+  assert.ok(html.includes('addEventListener("resize",onResize)'));
+  assert.ok(html.includes('visualViewport.addEventListener("resize",onResize)'));
+  assert.ok(html.includes('addEventListener("orientationchange"'));
+});
+
+test("reduced-motion preference lowers particle and ambient animation intensity", () => {
+  assert.ok(html.includes('matchMedia("(prefers-reduced-motion: reduce)")'));
+  assert.ok(html.includes("if(RM)n=Math.ceil(n/3)"));
+  assert.ok(html.includes("if(!v.moving&&v.wrap.visible&&!RM)"));
+});
