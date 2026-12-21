@@ -548,3 +548,57 @@ test("the turn safety limit closes a stalled race cleanly", async () => {
   assert.equal(awards.length, 0);
   assert.ok(events.some(event => event.type === "raceEnd"));
 });
+
+
+test("seeded full-cup simulations preserve race and scoring invariants", async () => {
+  let seed = 0x5eed1234;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const originalMath = sandbox.Math;
+  const engineMath = Object.create(Math);
+  engineMath.random = random;
+  sandbox.Math = engineMath;
+  try {
+    for (let cup = 0; cup < 12; cup++) {
+      const game = makeEngine({
+        wait: async () => {},
+        roll: async () => 1 + Math.floor(random() * 6),
+        askYesNo: async () => false,
+        askTarget: async () => null,
+        askPick: async (_player, candidates) => candidates[0]
+      });
+      await game.draft();
+      assert.equal(game.teams.flat().length, 16, `cup ${cup}: draft size`);
+      for (let race = 0; race < 4; race++) {
+        game.raceIndex = race;
+        await game.pickRacers();
+        assert.equal(new Set(game.racers.map(r => r.id)).size, 4, `cup ${cup}, race ${race}: unique racers`);
+        const awards = await game.runRace();
+        assert.equal(game.raceOver, true, `cup ${cup}, race ${race}: race closes`);
+        assert.ok(game.finished.length <= 2, `cup ${cup}, race ${race}: at most two finishers`);
+        assert.deepEqual(
+          game.finished.map(r => r.place),
+          game.finished.map((_, i) => i + 1),
+          `cup ${cup}, race ${race}: contiguous finish places`
+        );
+        for (const racer of game.finished) {
+          assert.equal(racer.pos, FINISH, `cup ${cup}, race ${race}: finisher at END`);
+          assert.equal(racer.eliminated, false);
+        }
+        assert.equal(awards.length, game.finished.length);
+        for (const award of awards) {
+          assert.equal(award.points, award.place === 1 ? GOLD[race] : SILVER[race]);
+          assert.ok(Number.isInteger(award.player) && award.player >= 0 && award.player < 4);
+        }
+      }
+      assert.equal(game.used.every((used, player) =>
+        used.length === 4 && new Set(used).size === 4 &&
+        used.every(id => game.teams[player].includes(id))), true, `cup ${cup}: racer rotation`);
+      assert.equal(game.scores.every(score => Number.isInteger(score) && score >= 0), true);
+    }
+  } finally {
+    sandbox.Math = originalMath;
+  }
+});
