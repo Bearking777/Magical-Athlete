@@ -1196,7 +1196,11 @@ let multiplayerBoardSignature = null;
 let multiplayerBoardRaceIndex = null;
 function renderMultiplayerBoard(state) {
  const snapshot=state&&state.snapshot;
- if(!snapshot)return;
+ if(!state?.room||!snapshot){
+  if(multiplayerBoardSignature!==null){clearViews();multiplayerBoardSignature=null;
+   multiplayerBoardRaceIndex=null;drawBoard("mild");}
+  return;
+ }
  let model;
  try{model=toPixiBoardModel(snapshot);}catch(error){
   console.warn("Ignoring invalid multiplayer board snapshot:",error);return;
