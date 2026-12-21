@@ -8,7 +8,7 @@ Open **Magical Athlete — aligned to Figma mockups.html** in a modern browser. 
 
 ## Engine regression tests
 
-The game rules engine is deliberately kept browser-free between the `ENGINE_START` and `ENGINE_END` markers in the HTML file. The tests extract that section and run it with Node's built-in test runner; no third-party test dependencies are required. Coverage includes the draft and four-race racer rotation, all 17 racer abilities, track hazards and special spaces, finish-line interactions, a complete race, and a simulated four-race cup.
+The game rules engine is deliberately kept browser-free between the `ENGINE_START` and `ENGINE_END` markers in the HTML file. The tests extract that section and run it with Node's built-in test runner; no third-party test dependencies are required. Coverage includes the draft and four-race racer rotation, all 17 racer abilities, track hazards and special spaces, finish-line interactions, complete race and cup simulations, presentation-event mapping, final standings copy, and a syntax check of the full browser application script.
 
 Requirements: Node.js 20 or newer.
 
