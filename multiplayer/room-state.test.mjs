@@ -110,3 +110,17 @@ test("rejects malformed room codes and timestamps", () => {
     roomId: "r", code: "K7M4Q9", hostPlayerId: "p1", hostDisplayName: "Host", now: -1
   }), /timestamp/);
 });
+
+test("expires disconnected seat reservations after the reconnect window", () => {
+  let room = join(create(), "p2");
+  room = disconnectPlayer(room, { playerId: "p2", now: 120, reconnectWindowMs: 1000 });
+  assert.throws(() => reconnectPlayer(room, {
+    playerId: "p2", authorizedPlayerId: "p2", now: 1121
+  }), /expired/);
+});
+
+test("rejects unreasonable reconnect windows", () => {
+  assert.throws(() => disconnectPlayer(join(create(), "p2"), {
+    playerId: "p2", now: 120, reconnectWindowMs: 10
+  }), /between one second/);
+});
