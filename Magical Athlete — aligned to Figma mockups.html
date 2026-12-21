@@ -1641,7 +1641,7 @@ async function playCup(){
  setPhase("🏆 Final standings!",null);
  const st=engine.standings();
  const top=st[0].score,winners=st.filter(s=>s.score===top);
- showPanel(`<h1>${ic("trophy","ic-gold")} ${winners.map(w=>w.name).join(" & ")} WIN${winners.length===1&&winners[0].player!==0?"S":""} THE CUP!</h1>
+ showPanel(`<h1>${ic("trophy","ic-gold")} ${winners.map(w=>w.name).join(" & ")} WIN${winners.length===1?"S":""} THE CUP!</h1>
   <p>${winners.some(w=>w.player===0)?"That's you, Hunter — champion!":"The bots take this one. Rematch?"}</p>
   ${standingsHTML(engine,"Final standings")}
   ${teamsHTML(engine.teams,winners.map(w=>w.player))}
