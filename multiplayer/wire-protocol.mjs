@@ -160,3 +160,55 @@ export function createServerMessage(type, payload, requestId) {
 export function serializeServerMessage(type, payload, requestId) {
   return JSON.stringify(createServerMessage(type, payload, requestId));
 }
+
+/** Validate a server-to-client text envelope. */
+export function parseServerMessage(raw, { maxBytes = MAX_SERVER_MESSAGE_BYTES } = {}) {
+  if (typeof raw !== "string") return invalid("INVALID_FRAME", "Server frame must be a text message.");
+  if (new TextEncoder().encode(raw).length > maxBytes) {
+    return invalid("MESSAGE_TOO_LARGE", "Server message exceeds the size limit.");
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return invalid("INVALID_JSON", "Server message is not valid JSON.");
+  }
+  if (!isRecord(parsed)) return invalid("INVALID_ENVELOPE", "Server message must be an object.");
+  if (parsed.version !== WIRE_PROTOCOL_VERSION) {
+    return invalid("UNSUPPORTED_VERSION", "Server wire protocol version is not supported.");
+  }
+  if (!Object.values(SERVER_MESSAGE_TYPES).includes(parsed.type) || !isRecord(parsed.payload)) {
+    return invalid("INVALID_ENVELOPE", "Server message type or payload is invalid.");
+  }
+  let requestId;
+  if (parsed.requestId !== undefined) {
+    requestId = cleanText(parsed.requestId, 64);
+    if (!requestId) return invalid("INVALID_REQUEST_ID", "requestId must be 1–64 characters.");
+  }
+  return {
+    ok: true,
+    message: {
+      version: WIRE_PROTOCOL_VERSION,
+      type: parsed.type,
+      payload: parsed.payload,
+      ...(requestId ? { requestId } : {}),
+    },
+  };
+}
+
+/** Build a client message only if it satisfies the same parser used by the server. */
+export function createClientMessage(type, payload, requestId) {
+  const candidate = {
+    version: WIRE_PROTOCOL_VERSION,
+    type,
+    payload,
+    ...(requestId === undefined ? {} : { requestId }),
+  };
+  const result = parseClientMessage(JSON.stringify(candidate));
+  if (!result.ok) throw new TypeError(result.message);
+  return result.message;
+}
+
+export function serializeClientMessage(type, payload, requestId) {
+  return JSON.stringify(createClientMessage(type, payload, requestId));
+}
