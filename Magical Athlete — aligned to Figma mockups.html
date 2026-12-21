@@ -1201,7 +1201,7 @@ let multiplayerRenderGeneration = 0;
 let multiplayerEventCursor = 0;
 function clearMultiplayerBoard() {
  multiplayerRenderGeneration++;
- multiplayerLastRacers=[];multiplayerEventCursor=0;
+ multiplayerLastRacers=[];multiplayerEventCursor=0;activeId=null;
  if(multiplayerBoardSignature!==null){clearViews();drawBoard("mild");}
  multiplayerBoardSignature=null;multiplayerBoardRaceIndex=null;
 }
