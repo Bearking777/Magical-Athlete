@@ -263,3 +263,4 @@ The server now forwards engine events as `{ type, data }` records instead of dro
 ### Player-facing prompt copy
 
 The lobby prompt renderer now uses server-provided power titles and descriptions, labels draft/race-pick rounds, translates racer IDs into the game's display names, and presents boolean choices as YES/NO or ROLL. The underlying submitted values remain the exact primitive choices authorized by the server.
+The board also highlights the active racer from authoritative `turn` events, while movement, special powers, trips, stars, and eliminations use the original presentation effects.
