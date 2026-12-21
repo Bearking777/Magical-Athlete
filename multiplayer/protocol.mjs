@@ -15,7 +15,7 @@ export const PLAYER_ACTION_TYPES = Object.freeze({
   ROLL_REQUEST: "roll.request",
 });
 
-export const PLAYER_PLAYER_ACTION_PHASES = Object.freeze({
+export const PLAYER_ACTION_PHASES = Object.freeze({
   [PLAYER_ACTION_TYPES.DRAFT_PICK]: "draft",
   [PLAYER_ACTION_TYPES.RACE_PICK]: "race-pick",
   [PLAYER_ACTION_TYPES.POWER_CONFIRM]: "power-confirm",
