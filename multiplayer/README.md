@@ -206,3 +206,11 @@ the authenticated identity, room state, private prompt, latest authoritative
 snapshot, standings, errors, and a bounded recent event list. It is deliberately
 separate from PixiJS so the same messages can drive a mobile-friendly lobby,
 desktop layout, or a later presentation adapter.
+
+## Lobby controller
+
+`lobby-controller.mjs` connects the WebSocket client to the synchronized
+client-side view model. It exposes lobby commands and a guarded
+`respondToPrompt()` method that only submits choices included in the
+server-provided prompt. This is the UI-facing layer for a future lobby screen;
+the existing HTML/PixiJS presentation has not yet been replaced or wired to it.
