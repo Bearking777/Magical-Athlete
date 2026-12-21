@@ -100,3 +100,18 @@ test("M.O.U.T.H. eliminates exactly one companion sharing its stop", async () =>
   assert.equal(game.racers[0].eliminated, false);
   assert.equal(game.active().length, 3);
 });
+
+test("Huge Baby blocks an exact landing on her space", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["legs", 0, 4], ["baby", 1, 6], ["coach", 2, 0], ["gunk", 3, 10]]);
+  await game.moveRacer(game.racers[0], 2);
+  assert.equal(game.racers[0].pos, 5);
+});
+
+test("Banana trips racers that pass over its space", async () => {
+  const game = makeEngine();
+  game.racers = racersAt([["legs", 0, 4], ["banana", 1, 5], ["coach", 2, 0], ["gunk", 3, 10]]);
+  await game.moveRacer(game.racers[0], 2);
+  assert.equal(game.racers[0].pos, 6);
+  assert.equal(game.racers[0].tripped, true);
+});
