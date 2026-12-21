@@ -272,6 +272,7 @@ import { Engine, RACERS, PLAYER_NAMES, GOLD, SILVER, FINISH, WILD_SPECIALS, nm }
 import { createMultiplayerClient } from "./multiplayer/client-transport.mjs";
 import { createMultiplayerLobbyController } from "./multiplayer/lobby-controller.mjs";
 import { mountMultiplayerLobby } from "./multiplayer/lobby-view.mjs";
+import { toPixiBoardModel } from "./multiplayer/pixi-state-adapter.mjs";
 
 
 /* ===== Presentation (PixiJS + DOM overlay) ===== */
@@ -1189,6 +1190,52 @@ addEventListener("resize",onResize);
 addEventListener("orientationchange",()=>setTimeout(onResize,60));
 if(window.visualViewport)visualViewport.addEventListener("resize",onResize);
 
+/* Authoritative multiplayer snapshots drive the same Pixi board and racer art
+   as local play. The local Engine is never instantiated for an online match. */
+let multiplayerBoardSignature = null;
+let multiplayerBoardRaceIndex = null;
+function renderMultiplayerBoard(state) {
+ const snapshot=state&&state.snapshot;
+ if(!snapshot)return;
+ let model;
+ try{model=toPixiBoardModel(snapshot);}catch(error){
+  console.warn("Ignoring invalid multiplayer board snapshot:",error);return;
+ }
+ if(!model.racers.length){
+  if(multiplayerBoardSignature!==null){clearViews();multiplayerBoardSignature=null;
+   multiplayerBoardRaceIndex=null;drawBoard("mild");}
+  return;
+ }
+ const signature=model.racers.map(r=>r.id+":"+r.owner).join("|");
+ if(signature!==multiplayerBoardSignature||model.raceIndex!==multiplayerBoardRaceIndex){
+  drawBoard(model.track);makeViews(model.racers);drawActiveRings();
+  multiplayerBoardSignature=signature;multiplayerBoardRaceIndex=model.raceIndex;
+  cam.tx=0;cam.ty=-33;cam.tz=1;
+ }
+ const live=model.racers.filter(r=>!r.finished&&!r.eliminated);
+ const best=live.length?Math.max(...live.map(r=>r.pos)):-1;
+ const leaders=live.filter(r=>r.pos===best&&best>0);
+ for(const racer of model.racers){
+  const view=views[racer.id];if(!view)continue;
+  view.owner=racer.owner;view.finished=racer.finished;
+  view.eliminated=racer.eliminated;view.tripped=racer.tripped;
+  if(racer.finished){if(view.pose!=="celebrate")setPose(racer.id,"celebrate");}
+  else if(racer.tripped){if(view.pose!=="tripped")setPose(racer.id,"tripped");}
+  else if(view.pose==="tripped"||view.pose==="celebrate")setPose(racer.id,"base");
+  view.wrap.visible=!racer.eliminated;
+  if(racer.finished){
+   const spot=racer.place===1?{x:-95,y:320}:racer.place===2?{x:95,y:320}:spacePos(racer.pos);
+   view.wrap.position.set(spot.x,spot.y);view.wrap.zIndex=500;
+  }else placeView(racer.id,racer.pos);
+  view.crown.visible=leaders.length===1&&leaders[0].id===racer.id;
+  view.zzz.visible=racer.tripped&&!racer.finished&&!racer.eliminated;
+  view.active.visible=false;
+ }
+ $("scores").innerHTML=model.scores.map((score,seat)=>
+  `<span class="score" style="border-color:${OWNER_CSS[seat]}"><span class="dot" style="background:${OWNER_CSS[seat]}"></span>${PLAYER_NAMES[seat]} <b>${score}</b></span>`).join("");
+ $("racechip").innerHTML=ic("flag")+ ` Race ${Math.min(model.raceIndex+1,4)}/4 • ${model.track==="wild"?"Wild Wilds":"Mild Mile"}`;
+}
+
 /* Optional online lobby. It stays unavailable until the host app injects
    { url: "wss://…", getAccessToken: async () => verifiedProviderToken }
    as window.MAGICAL_ATHLETE_MULTIPLAYER. No credentials are bundled here. */
@@ -1214,7 +1261,10 @@ function openMultiplayer(){
   });
   multiplayerController=createMultiplayerLobbyController({
    client,
-   onChange:state=>{if(state.error)console.warn("Magical Athlete multiplayer:",state.error);}
+   onChange:state=>{
+    renderMultiplayerBoard(state);
+    if(state.error)console.warn("Magical Athlete multiplayer:",state.error);
+   }
   });
   multiplayerView=mountMultiplayerLobby({
    root:$("ma-multiplayer-content"),
