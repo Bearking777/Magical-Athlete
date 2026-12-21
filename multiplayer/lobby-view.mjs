@@ -1,3 +1,40 @@
+const RACER_NAMES = Object.freeze({
+  alchemist:"Alchemist", baby:"Huge Baby", banana:"Banana", centaur:"Centaur",
+  cheerleader:"Cheerleader", coach:"Coach", duelist:"Duelist", flipflop:"Flip Flop",
+  gunk:"Gunk", hare:"Hare", hypnotist:"Hypnotist", legs:"Legs", mouth:"M.O.U.T.H.",
+  rocket:"Rocket Scientist", romantic:"Romantic", scoocher:"Scoocher", suckerfish:"Suckerfish",
+});
+
+export function formatPromptHeading(prompt) {
+  const metadata = prompt?.metadata || {};
+  if (typeof metadata.title === "string" && metadata.title.trim()) return metadata.title;
+  if (prompt?.type === "draft.pick") return `Draft round ${Number(metadata.round || 0) + 1}: choose a racer`;
+  if (prompt?.type === "race.pick") return `Choose a racer for race ${Number(metadata.raceIndex || 0) + 1}`;
+  if (prompt?.type === "roll.request") return "Your turn — roll the dice";
+  if (prompt?.type === "power.confirm") return "Special ability";
+  if (prompt?.type === "power.target") return "Choose a target";
+  return "Your turn";
+}
+
+export function formatPromptBody(prompt) {
+  const metadata = prompt?.metadata || {};
+  if (typeof metadata.body === "string" && metadata.body.trim()) return metadata.body;
+  if (prompt?.type === "roll.request") return "Tap ROLL to let the server roll for your racer.";
+  if (prompt?.type === "draft.pick") return "Choose one racer for your team.";
+  if (prompt?.type === "race.pick") return "Choose which racer will compete in this race.";
+  if (prompt?.type === "power.target") return "Choose one of the available targets.";
+  return "Choose an action to continue.";
+}
+
+export function formatPromptChoice(prompt, choice) {
+  if (typeof choice === "boolean") {
+    if (prompt?.type === "roll.request") return "ROLL";
+    return choice ? "YES" : "NO";
+  }
+  if (typeof choice === "string") return RACER_NAMES[choice] || choice;
+  return String(choice);
+}
+
 /**
  * Accessible, dependency-free DOM view for the multiplayer lobby.
  * The host app supplies an authenticated controller and a mount element.
@@ -152,11 +189,12 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
     }
 
     if (state.pendingPrompt) {
-      const prompt = section(shell, "Your turn");
-      prompt.append(element("p", state.pendingPrompt.message || "Choose an action to continue."));
-      const choices = Array.isArray(state.pendingPrompt.allowedChoices) ? state.pendingPrompt.allowedChoices : [];
+      const activePrompt = state.pendingPrompt;
+      const prompt = section(shell, formatPromptHeading(activePrompt));
+      prompt.append(element("p", formatPromptBody(activePrompt)));
+      const choices = Array.isArray(activePrompt.allowedChoices) ? activePrompt.allowedChoices : [];
       for (const choice of choices) {
-        actionButton(prompt, typeof choice === "string" ? choice : JSON.stringify(choice),
+        actionButton(prompt, formatPromptChoice(activePrompt, choice),
           () => controller.respondToPrompt(choice), state.connection !== "authenticated");
       }
     }
