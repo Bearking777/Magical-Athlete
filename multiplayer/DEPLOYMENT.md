@@ -90,7 +90,9 @@ launching publicly, add:
   and graceful shutdown of active matches. Origin checks and basic per-socket
   rate limiting are available in the gateway; production deployment must
   configure the origin allowlist and tune limits for expected traffic.
-- Browser UI for room creation/joining, ready state, prompts, and event replay.
+- Mount `lobby-view.mjs` in the game shell and provide a configured `createMultiplayerClient()` plus `createMultiplayerLobbyController()` instance. The view covers connect, create/join, ready/start, prompts, and final standings; the host still owns the entry point and styling.
+- Add event replay / richer match presentation that maps authoritative events and snapshots into the existing PixiJS board.
+
 
 Do not deploy the in-memory gateway as a multi-instance service or claim that
 reconnect survives a server restart. The browser's single-player path remains
