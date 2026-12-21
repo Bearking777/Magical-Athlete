@@ -76,8 +76,10 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
       case SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT:
         update({
           snapshot: clone(payload.snapshot),
-          pendingPrompt: clone(payload.pendingPrompt ?? null),
-          matchStatus: payload.matchStatus ?? null,
+          ...(Object.hasOwn(payload, "pendingPrompt")
+            ? { pendingPrompt: clone(payload.pendingPrompt) }
+            : {}),
+          matchStatus: payload.matchStatus ?? state.matchStatus,
           error: null,
         });
         return true;
