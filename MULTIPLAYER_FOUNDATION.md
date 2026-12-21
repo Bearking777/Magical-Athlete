@@ -39,6 +39,7 @@ Do not place server secrets or privileged database keys in the browser HTML.
 - [x] Define a versioned browser/server JSON wire protocol for auth, room commands, actions, prompts, events, snapshots, and errors.
 - [x] Add an authenticated WebSocket gateway with private prompt delivery, frame-size limits, optional origin allowlisting, and per-socket rate limiting.
 - [x] Add a browser WebSocket client and synchronized client-side view model for room, prompt, event, snapshot, and standings messages.
+- [x] Add a UI-facing lobby controller with guarded prompt responses and room commands.
 - [x] Add engine hooks so any configured human seat can make draft/race/power choices while the default remains single-player versus bots.
 - [ ] Connect the gateway to a durable store and configure a real authentication provider/production origin.
 - [x] Build the authoritative game loop and route dice-roll requests, draft choices, racer picks, and power decisions through validated player intents.
@@ -76,3 +77,12 @@ The repository now contains a provider-neutral Node WebSocket gateway, browser t
 The rules engine is extracted into `multiplayer/engine.mjs` and imported by the browser HTML. Multiplayer seat routing is available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be supplied through `hooks.rng`. The existing local presentation still generates its own die result; the server-side adapter instead accepts a roll request and generates the number itself. The visible game has not yet been connected to the remote adapter.
 
 The room state machine, coordinator, and wire contract are implemented and tested in-process. Reconnect identity is derived from the authenticated player ID, room-code generation uses a cryptographic random source, and reconnect windows are enforced. Durable persistence, socket authentication, room expiry cleanup, and cross-process broadcasts still require a deployed trusted backend.
+
+## Verification
+
+The repository CI workflow runs the Node built-in test runner across all
+`multiplayer/*.test.mjs` files on pushes to the development branch. The tests
+exercise the extracted engine, deterministic RNG and snapshots, action
+validation/idempotency, 2–4 seat room lifecycle, reconnect timeout fallback,
+complete authoritative cups, WebSocket gateway, browser transport, and lobby
+controller. The original single-player controller remains the default.
