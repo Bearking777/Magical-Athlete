@@ -1,0 +1,61 @@
+# Multiplayer Foundation
+
+## Goal
+
+Add 2–4 player online multiplayer to Magical Athlete while preserving the current single-player experience and its visual presentation.
+
+## Current implementation
+
+The game is currently a single-page HTML application using PixiJS 7.4.2. The rules engine and presentation code live in the same file. The presentation layer creates an `Engine` with hooks for narration, waiting, events, dice rolls, and player choices. The game loop runs a four-race cup.
+
+The current interaction model is local-human-versus-bots: player 0 uses the human input flow, while other players are automated. Random choices are made inside the engine, so independent clients cannot safely reproduce the same game state without changing how randomness and actions are handled.
+
+There is no room service, authoritative multiplayer host, reconnect flow, or persistent player identity yet.
+
+## Architecture decision
+
+Use an authoritative server model. The server owns the canonical match state, turn order, random number generator, legal-action validation, timers, and scoring. Browsers send player intents; they do not submit trusted state changes. Each client renders server-approved state and events.
+
+Do not place server secrets or privileged database keys in the browser HTML.
+
+## Milestones
+
+### 1. Prepare the rules engine
+- Extract rules and state transitions from the presentation layer without changing game behavior.
+- Inject a seeded random-number generator instead of calling global randomness directly.
+- Give every action a clear, serializable shape.
+- Add versioned state serialization and deterministic replay tests.
+- Keep the existing single-player flow working through a local controller.
+
+### 2. Add authoritative match coordination
+- Create and join private rooms using short room codes.
+- Support 2–4 human players and a ready check before starting.
+- Validate that only the active player can submit the current action.
+- Broadcast approved state changes and presentation events.
+- Keep the four-race cup and existing rules intact.
+
+### 3. Add reliability and identity
+- Issue reconnect tokens and restore a player's seat after a temporary disconnect.
+- Handle abandoned rooms, host departure, and expired rooms safely.
+- Add player profiles and persistent statistics only after the match loop is reliable.
+
+### 4. Test and release
+- Test deterministic engine behavior and invalid actions.
+- Simulate two, three, and four clients.
+- Test disconnect/reconnect during draft, race, and between races.
+- Verify mobile touch controls and desktop layouts.
+- Release behind a multiplayer entry point so single-player remains available.
+
+## Acceptance criteria
+
+- 2–4 people can join the same private room.
+- The match starts only when the required seats are ready.
+- Only the active player can perform a turn action.
+- Dice, draft choices, racer picks, movement, powers, and scoring are authoritative.
+- All clients converge on the same match state.
+- A disconnected player can reclaim their seat during the reconnect window.
+- Single-player still works without requiring an account or network connection.
+
+## Backend choice
+
+No backend or credentials are currently configured in this repository. Before implementing room networking, choose a hosted realtime service or a dedicated WebSocket server. Keep the game rules independent of that provider so the transport can be changed without rewriting gameplay.
