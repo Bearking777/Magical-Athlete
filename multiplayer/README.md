@@ -268,3 +268,4 @@ The board also highlights the active racer from authoritative `turn` events, whi
 ### Shared match narration
 
 The gateway broadcasts server narration to every seated room member as `match.narration`. The browser keeps a bounded narration history with a monotonic sequence counter, updates the original ticker and match log, and avoids replaying the history after reconnect or when the rolling history window advances. Narration is informational; it cannot authorize or alter an action.
+The bounded event history also carries a monotonic sequence counter, so presentation effects continue to play correctly even after older events roll out of the client's retained history.
