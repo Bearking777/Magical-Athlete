@@ -99,9 +99,11 @@ test("stores bounded server narration and clears it when switching rooms", () =>
     state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_NARRATION, payload: { line } });
   }
   assert.deepEqual(state.getState().narration, ["Huge Baby is drafted", "Race begins"]);
+  assert.equal(state.getState().narrationSequence, 3);
   state.applyMessage({ type: SERVER_MESSAGE_TYPES.ROOM_STATE, payload: {
     room: { roomId: "room-b", code: "R8T2V6" },
   }});
   assert.deepEqual(state.getState().narration, []);
+  assert.equal(state.getState().narrationSequence, 0);
   assert.equal(state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_NARRATION, payload: { line: 42 } }), false);
 });
