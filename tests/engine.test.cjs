@@ -45,7 +45,7 @@ test("draft allocates 16 distinct racers and leaves exactly one out", async () =
   assert.equal(new Set(drafted).size, 16);
   assert.ok(Object.hasOwn(RACERS, game.leftover));
   assert.ok(!drafted.includes(game.leftover));
-  assert.deepEqual(game.teams.map(team => team.length), [4, 4, 4, 4]);
+  assert.equal(game.teams.every(team => team.length === 4), true);
 });
 
 test("each player can use each drafted racer exactly once across four races", async () => {
@@ -59,7 +59,7 @@ test("each player can use each drafted racer exactly once across four races", as
   }
   for (let player = 0; player < 4; player++) {
     assert.equal(game.used[player].length, 4);
-    assert.deepEqual([...game.used[player]].sort(), [...game.teams[player]].sort());
+    assert.equal([...game.used[player]].sort().join(","), [...game.teams[player]].sort().join(","));
   }
 });
 
