@@ -32,9 +32,11 @@ Do not place server secrets or privileged database keys in the browser HTML.
 - [ ] Deploy the runner in a persistent host and add the browser's remote presentation/event transport.
 
 ### 2. Add authoritative match coordination
-- [x] Define backend-neutral room lifecycle transitions for private room creation/join, 2–4 seats, ready checks, host-only start, disconnect, and reconnect seat reservation.
+- [x] Define backend-neutral room lifecycle transitions for private room creation/join, 2–4 seats, ready checks, host-only start, disconnect, reconnect reservation, and match completion.
+- [x] Add an in-memory coordinator joining rooms to the authoritative match runner, including authenticated action identity and private prompt resync.
+- [x] Define a versioned browser/server JSON wire protocol for auth, room commands, actions, prompts, events, snapshots, and errors.
 - [x] Add engine hooks so any configured human seat can make draft/race/power choices while the default remains single-player versus bots.
-- [ ] Connect room transitions to a trusted backend with unique room codes, authentication, persistence, and realtime broadcasts.
+- [ ] Connect the coordinator to a persistent WebSocket host and durable storage with authentication and realtime broadcasts.
 - [x] Build the authoritative game loop and route dice-roll requests, draft choices, racer picks, and power decisions through validated player intents.
 - [ ] Deploy the authoritative game loop with durable persistence and realtime broadcasts.
 - [ ] Keep the four-race cup and existing rules intact.
@@ -69,6 +71,4 @@ No backend or credentials are currently configured in this repository. Before im
 
 The rules engine is extracted into `multiplayer/engine.mjs` and imported by the browser HTML. Multiplayer seat routing is available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be supplied through `hooks.rng`. The existing local presentation still generates its own die result; the server-side adapter instead accepts a roll request and generates the number itself. The visible game has not yet been connected to the remote adapter.
 
-The room module is currently a pure state machine, not a deployed room service.
-Reconnect authorization, code uniqueness, expiry, persistence, and realtime
-broadcasts still require a trusted backend implementation.
+The room state machine, coordinator, and wire contract are implemented and tested in-process. Reconnect identity is derived from the authenticated player ID, room-code generation uses a cryptographic random source, and reconnect windows are enforced. Durable persistence, socket authentication, room expiry cleanup, and cross-process broadcasts still require a deployed trusted backend.
