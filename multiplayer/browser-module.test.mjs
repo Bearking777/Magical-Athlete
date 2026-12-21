@@ -20,7 +20,7 @@ test("browser entry JavaScript parses after removing its static import", () => {
   const end = html.indexOf("</script>", start + startTag.length);
   assert.ok(start >= 0 && end > start, "main module script boundaries should exist");
   const source = html.slice(start + startTag.length, end);
-  const withoutImports = source.replace(/^import\s+\{[^}]+\}\s+from\s+["'][^"']+["'];\s*$/m, "");
+  const withoutImports = source.replace(/^import\s+\{[^}]+\}\s+from\s+["'][^"']+["'];\s*$/gm, "");
   assert.doesNotMatch(withoutImports, /^import\s/m);
   assert.doesNotThrow(() => new vm.Script(withoutImports));
 });
