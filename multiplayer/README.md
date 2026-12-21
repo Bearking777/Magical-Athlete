@@ -153,3 +153,16 @@ track rules, and the Engine class. The main HTML file imports these exports as
 an ES module instead of carrying a duplicate copy. This lets a Node-based
 authoritative host import the same rules engine used by the browser, while the
 existing local presentation continues to call the same hooks.
+
+## Authoritative match runner
+
+`authoritative-match.mjs` assembles the extracted Engine, seeded RNG, remote
+input broker, and multiplayer hook adapter into one live four-race cup. A
+long-lived server creates one match instance per room, calls `start()`, sends
+prompts from `onPrompt` to the addressed player, and forwards received intents
+to `submitAction()`. Approved engine events are emitted through `onEvent`.
+Snapshots are available while the process is running.
+
+The runner is process-local and intentionally does not pretend to survive a
+server restart. A production host must persist snapshots and action history,
+retain or rebuild pending prompt state, and choose a durable hosting model.
