@@ -326,7 +326,7 @@ test("Coach gives every racer on his space a one-space main-move bonus", async (
 
 test("Gunk reduces every other racer's move by one without creating negative movement", async () => {
   const game = makeEngine({ roll: async () => 1 });
-  game.racers = racersAt([["gunk", 0, 10], ["alchemist", 1, 0], ["hare", 2, 15], ["banana", 3, 20]]);
+  game.racers = racersAt([["gunk", 0, 10], ["romantic", 1, 0], ["hare", 2, 15], ["banana", 3, 20]]);
   await game.takeTurn(game.racers[1]);
   assert.equal(game.racers[1].pos, 0);
 });
