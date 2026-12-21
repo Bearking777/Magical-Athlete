@@ -16,7 +16,9 @@ export function createAuthoritativeMatch({
   seed,
   onPrompt = () => {},
   onEvent = async () => {},
+  onSnapshot = async () => {},
   onNarration = () => {},
+  onCallbackError = () => {},
 }) {
   if (typeof roomId !== "string" || !roomId.trim()) {
     throw new TypeError("roomId is required.");
@@ -25,20 +27,29 @@ export function createAuthoritativeMatch({
     throw new TypeError("seed must be a string or finite number.");
   }
   if (typeof onPrompt !== "function" || typeof onEvent !== "function" ||
-      typeof onNarration !== "function") {
+      typeof onSnapshot !== "function" || typeof onNarration !== "function" ||
+      typeof onCallbackError !== "function") {
     throw new TypeError("Match callbacks must be functions.");
   }
 
   const rng = new SeededRng(seed);
   const broker = createInputBroker({ onPrompt });
+  let engine;
   const hooks = createMultiplayerEngineHooks({
     broker,
     rng,
     playerIdsBySeat,
     say: onNarration,
-    event: onEvent,
+    event: async event => {
+      await onEvent(event);
+      try {
+        await onSnapshot(serializeEngineState(engine, { includeLog: false }), event);
+      } catch (error) {
+        try { onCallbackError(error, "onSnapshot"); } catch { /* isolate observer failures */ }
+      }
+    },
   });
-  const engine = new Engine(hooks);
+  engine = new Engine(hooks);
 
   let status = "created";
   let completionPromise = null;
