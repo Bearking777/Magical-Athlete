@@ -146,3 +146,47 @@ test("creates a private room and starts an authenticated two-player match", asyn
   guest.close();
   gateway.close();
 });
+
+test("configures payload limits and optional origin allowlisting", () => {
+  const gateway = createWebSocketGateway({
+    server: {},
+    WebSocketServer: FakeWebSocketServer,
+    authenticateAccessToken: async () => ({ id: "p1" }),
+    allowedOrigins: ["https://game.example"],
+  });
+  assert.equal(gateway.webSocketServer.options.maxPayload, 16 * 1024);
+  assert.equal(gateway.webSocketServer.options.perMessageDeflate, false);
+  let accepted;
+  gateway.webSocketServer.options.verifyClient(
+    { origin: "https://game.example" },
+    (ok, status) => { accepted = { ok, status }; }
+  );
+  assert.equal(accepted.ok, true);
+  gateway.webSocketServer.options.verifyClient(
+    { origin: "https://evil.example" },
+    (ok, status) => { accepted = { ok, status }; }
+  );
+  assert.deepEqual(accepted, { ok: false, status: 403 });
+  gateway.close();
+});
+
+test("rate limits noisy sockets and closes them with policy code", async () => {
+  let now = 1000;
+  const gateway = createWebSocketGateway({
+    server: {},
+    WebSocketServer: FakeWebSocketServer,
+    authenticateAccessToken: async token => ({ id: token.slice("valid-access-token-".length) }),
+    maxMessagesPerWindow: 1,
+    rateLimitWindowMs: 10000,
+    rateLimitClock: () => now,
+  });
+  const socket = gateway.webSocketServer.connect();
+  authenticate(socket, "alice");
+  await tick();
+  socket.receive(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName: "Alice" });
+  await tick();
+  assert.equal(socket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "RATE_LIMITED");
+  assert.equal(socket.readyState, 3);
+  now += 10001;
+  gateway.close();
+});
