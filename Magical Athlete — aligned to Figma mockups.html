@@ -1289,7 +1289,8 @@ function selectFlow(candidates,onConfirm,celebratePick=false){
  const bar=panel.querySelector(".confirmbar");
  const paint=()=>{
   panel.querySelectorAll(".card").forEach(c=>
-   c.classList.toggle("selected",c.dataset.id===sel));
+   c.classList.toggle("selected",c.dataset.id===sel),
+    c.setAttribute("aria-pressed",c.dataset.id===sel?"true":"false"));
   if(sel){bar.classList.add("show");
    bar.querySelector("img").src=SPRITES[sel];
    bar.querySelector(".what").innerHTML=
