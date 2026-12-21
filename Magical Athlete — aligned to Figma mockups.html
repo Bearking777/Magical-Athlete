@@ -273,6 +273,7 @@ import { createMultiplayerClient } from "./multiplayer/client-transport.mjs";
 import { createMultiplayerLobbyController } from "./multiplayer/lobby-controller.mjs";
 import { mountMultiplayerLobby } from "./multiplayer/lobby-view.mjs";
 import { toPixiBoardModel } from "./multiplayer/pixi-state-adapter.mjs";
+import { planPixiMoves } from "./multiplayer/pixi-move-planner.mjs";
 
 
 /* ===== Presentation (PixiJS + DOM overlay) ===== */
@@ -1194,28 +1195,48 @@ if(window.visualViewport)visualViewport.addEventListener("resize",onResize);
    as local play. The local Engine is never instantiated for an online match. */
 let multiplayerBoardSignature = null;
 let multiplayerBoardRaceIndex = null;
+let multiplayerLastRacers = [];
+let multiplayerAnimationQueue = Promise.resolve();
+let multiplayerRenderGeneration = 0;
+function clearMultiplayerBoard() {
+ multiplayerRenderGeneration++;
+ multiplayerLastRacers=[];
+ if(multiplayerBoardSignature!==null){clearViews();drawBoard("mild");}
+ multiplayerBoardSignature=null;multiplayerBoardRaceIndex=null;
+}
 function renderMultiplayerBoard(state) {
  const snapshot=state&&state.snapshot;
- if(!state?.room||!snapshot){
-  if(multiplayerBoardSignature!==null){clearViews();multiplayerBoardSignature=null;
-   multiplayerBoardRaceIndex=null;drawBoard("mild");}
-  return;
- }
+ if(!state?.room||!snapshot){clearMultiplayerBoard();return;}
  let model;
  try{model=toPixiBoardModel(snapshot);}catch(error){
   console.warn("Ignoring invalid multiplayer board snapshot:",error);return;
  }
  if(!model.racers.length){
-  if(multiplayerBoardSignature!==null){clearViews();multiplayerBoardSignature=null;
-   multiplayerBoardRaceIndex=null;drawBoard("mild");}
+  if(multiplayerBoardSignature!==null)clearMultiplayerBoard();
   return;
  }
  const signature=model.racers.map(r=>r.id+":"+r.owner).join("|");
- if(signature!==multiplayerBoardSignature||model.raceIndex!==multiplayerBoardRaceIndex){
+ const newBoard=signature!==multiplayerBoardSignature||model.raceIndex!==multiplayerBoardRaceIndex;
+ if(newBoard){
+  multiplayerRenderGeneration++;
+  multiplayerLastRacers=[];
   drawBoard(model.track);makeViews(model.racers);drawActiveRings();
   multiplayerBoardSignature=signature;multiplayerBoardRaceIndex=model.raceIndex;
   cam.tx=0;cam.ty=-33;cam.tz=1;
+ }else{
+  const moves=planPixiMoves(multiplayerLastRacers,model.racers);
+  const generation=multiplayerRenderGeneration;
+  if(moves.length){
+   multiplayerAnimationQueue=multiplayerAnimationQueue.then(async()=>{
+    if(generation!==multiplayerRenderGeneration)return;
+    for(const move of moves){
+     if(generation!==multiplayerRenderGeneration)return;
+     await animateMove(move.id,move.from,move.to,false);
+    }
+   }).catch(error=>console.warn("Multiplayer board animation:",error));
+  }
  }
+ multiplayerLastRacers=model.racers.map(r=>({...r}));
  const live=model.racers.filter(r=>!r.finished&&!r.eliminated);
  const best=live.length?Math.max(...live.map(r=>r.pos)):-1;
  const leaders=live.filter(r=>r.pos===best&&best>0);
@@ -1230,7 +1251,7 @@ function renderMultiplayerBoard(state) {
   if(racer.finished){
    const spot=racer.place===1?{x:-95,y:320}:racer.place===2?{x:95,y:320}:spacePos(racer.pos);
    view.wrap.position.set(spot.x,spot.y);view.wrap.zIndex=500;
-  }else placeView(racer.id,racer.pos);
+  }
   view.crown.visible=leaders.length===1&&leaders[0].id===racer.id;
   view.zzz.visible=racer.tripped&&!racer.finished&&!racer.eliminated;
   view.active.visible=false;
@@ -1239,7 +1260,6 @@ function renderMultiplayerBoard(state) {
   `<span class="score" style="border-color:${OWNER_CSS[seat]}"><span class="dot" style="background:${OWNER_CSS[seat]}"></span>${PLAYER_NAMES[seat]} <b>${score}</b></span>`).join("");
  $("racechip").innerHTML=ic("flag")+ ` Race ${Math.min(model.raceIndex+1,4)}/4 • ${model.track==="wild"?"Wild Wilds":"Mild Mile"}`;
 }
-
 /* Optional online lobby. It stays unavailable until the host app injects
    { url: "wss://…", getAccessToken: async () => verifiedProviderToken }
    as window.MAGICAL_ATHLETE_MULTIPLAYER. No credentials are bundled here. */
