@@ -14,13 +14,14 @@ export function createInputBroker({ onPrompt = () => {}, firstTurnNumber = 1 } =
   let nextNumber = firstTurnNumber;
   let pending = null;
   let closed = false;
+  let closeReason = null;
 
   const gate = createActionGate({
     getContext: () => pending?.context ?? null,
   });
 
   function waitForAction({ type, playerId, allowedChoices, metadata = null }) {
-    if (closed) throw new Error("Input broker is closed.");
+    if (closed) throw closeReason || new Error("Input broker is closed.");
     if (pending) throw new Error("Another player input is already pending.");
     const phase = PLAYER_ACTION_PHASES[type];
     if (!phase) throw new TypeError("Unsupported player action type.");
@@ -100,7 +101,8 @@ export function createInputBroker({ onPrompt = () => {}, firstTurnNumber = 1 } =
   function close(reason = "Input broker closed.") {
     if (closed) return;
     closed = true;
-    cancelPending(reason);
+    closeReason = reason instanceof Error ? reason : new Error(String(reason));
+    cancelPending(closeReason);
   }
 
   return Object.freeze({
