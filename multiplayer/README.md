@@ -166,3 +166,12 @@ Snapshots are available while the process is running.
 The runner is process-local and intentionally does not pretend to survive a
 server restart. A production host must persist snapshots and action history,
 retain or rebuild pending prompt state, and choose a durable hosting model.
+
+## Browser/server wire protocol
+
+`wire-protocol.mjs` defines a versioned JSON envelope for authentication,
+private-room commands, validated match actions, resync requests, and server
+events/prompts/snapshots. Client messages are size-limited and sanitized; room
+IDs, player IDs, host status, and authoritative state are never accepted from
+client payloads. The WebSocket layer must convert incoming frames to text,
+authenticate first, and then dispatch only the parsed command types.
