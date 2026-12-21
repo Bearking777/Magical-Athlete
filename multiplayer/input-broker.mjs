@@ -27,8 +27,11 @@ export function createInputBroker({ onPrompt = () => {}, firstTurnNumber = 1 } =
     if (typeof playerId !== "string" || !playerId.trim()) {
       throw new TypeError("playerId is required.");
     }
-    if (!Array.isArray(allowedChoices) || allowedChoices.length === 0) {
-      throw new TypeError("At least one legal choice is required.");
+    if (!Array.isArray(allowedChoices) || allowedChoices.length === 0 ||
+        allowedChoices.some(choice =>
+          !(typeof choice === "string" || typeof choice === "boolean" ||
+            (typeof choice === "number" && Number.isFinite(choice))))) {
+      throw new TypeError("At least one primitive legal choice is required.");
     }
 
     const turnId = `prompt-${nextNumber++}`;
@@ -69,7 +72,13 @@ export function createInputBroker({ onPrompt = () => {}, firstTurnNumber = 1 } =
 
   function submit(action) {
     const result = gate.accept(action);
-    if (!result.ok || result.duplicate) return result;
+    if (!result.ok) {
+      if (!pending && result.code === "MISSING_CONTEXT") {
+        return { ok: false, code: "NO_PENDING_ACTION", message: "There is no pending player input." };
+      }
+      return result;
+    }
+    if (result.duplicate) return result;
 
     const completed = pending;
     if (!completed) {
