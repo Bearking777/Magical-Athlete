@@ -379,9 +379,11 @@ class Engine{
   // edge case: eliminations left one racer standing
   if(this.finished.length===1&&this.active().length===1){
     const last=this.active()[0]; last.finished=true; last.place=2; this.finished.push(last);
+    this.raceOver=true;
     this.say(`${nm(last.id)} is the last one standing and takes second!`);
   }else if(this.finished.length===0&&this.active().length===1){
     const last=this.active()[0]; last.finished=true; last.place=1; this.finished.push(last);
+    this.raceOver=true;
     this.say(`${nm(last.id)} wins by survival!`);
   }
   const awards=[];
