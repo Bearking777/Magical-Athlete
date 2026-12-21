@@ -48,8 +48,8 @@ function makeGateway() {
     server: {},
     WebSocketServer: FakeWebSocketServer,
     authenticateAccessToken: async token => {
-      if (!token.startsWith("valid-token-")) return null;
-      const id = token.slice("valid-token-".length);
+      if (!token.startsWith("valid-access-token-")) return null;
+      const id = token.slice("valid-access-token-".length);
       return { id, displayName: id.toUpperCase() };
     },
     coordinatorOptions: {
@@ -62,7 +62,7 @@ function makeGateway() {
 }
 
 function authenticate(socket, playerId) {
-  socket.receive(CLIENT_MESSAGE_TYPES.AUTH, { accessToken: `valid-token-${playerId}` });
+  socket.receive(CLIENT_MESSAGE_TYPES.AUTH, { accessToken: `valid-access-token-${playerId}` });
 }
 
 test("requires authentication before accepting room commands", async () => {
