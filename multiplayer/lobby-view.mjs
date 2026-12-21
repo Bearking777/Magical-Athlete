@@ -84,16 +84,24 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
     const room = state.room;
     if (!room) {
       const create = section(shell, "Create a private room");
-      textInput(create, "Display name", displayName, value => { displayName = value; });
-      actionButton(create, "CREATE ROOM", () => controller.createRoom(displayName.trim()),
+      const createNameInput = textInput(create, "Display name", displayName, value => { displayName = value; });
+      const createButton = actionButton(create, "CREATE ROOM", () => controller.createRoom(displayName.trim()),
         state.connection !== "authenticated" || !displayName.trim());
+      createNameInput.addEventListener("input", () => {
+        createButton.disabled = state.connection !== "authenticated" || !displayName.trim();
+      });
 
       const join = section(shell, "Join a room");
-      textInput(join, "Six-character room code", roomCode, value => {
+      const joinCodeInput = textInput(join, "Six-character room code", roomCode, value => {
         roomCode = value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, 6);
       }, 6);
-      actionButton(join, "JOIN ROOM", () => controller.joinRoom(roomCode, displayName.trim()),
+      const joinButton = actionButton(join, "JOIN ROOM", () => controller.joinRoom(roomCode, displayName.trim()),
         state.connection !== "authenticated" || roomCode.length !== 6 || !displayName.trim());
+      const updateJoinDisabled = () => {
+        joinButton.disabled = state.connection !== "authenticated" || roomCode.length !== 6 || !displayName.trim();
+      };
+      joinCodeInput.addEventListener("input", updateJoinDisabled);
+      createNameInput.addEventListener("input", updateJoinDisabled);
     } else {
       const lobby = section(shell, "Private room");
       lobby.append(element("p", `Room code: ${room.code}`, "ma-multiplayer-room-code"));
