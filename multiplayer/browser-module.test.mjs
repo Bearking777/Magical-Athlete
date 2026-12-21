@@ -42,7 +42,7 @@ test("multiplayer board consumes authoritative movement and effect events", () =
   assert.match(html, /from "\.\/multiplayer\/pixi-move-planner\.mjs"/);
   assert.match(html, /planPixiMoves\(multiplayerLastRacers,model\.racers,state\.events\|\|\[\]\)/);
   assert.match(html, /animateMove\(move\.id,move\.from,move\.to,move\.warp\)/);
-  assert.match(html, /renderMultiplayerEventEffects\(state\.events\|\|\[\]\)/);
+  assert.match(html, /renderMultiplayerEventEffects\(state\.events\|\|\[\],state\.eventSequence\|\|0\)/);
   assert.match(html, /event\.type==="star"/);
   assert.match(html, /event\.type==="eliminate"/);
   assert.match(html, /renderMultiplayerNarration\(state\)/);
