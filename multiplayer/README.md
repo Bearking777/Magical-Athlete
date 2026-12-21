@@ -255,3 +255,7 @@ This is the first presentation bridge. Remote prompt choices currently remain in
 ### Snapshot-driven racer animations
 
 `pixi-move-planner.mjs` compares consecutive public snapshots and identifies movement for racers that already exist and remain active. The browser serializes those movement animations through the original Pixi hop/tween system, while new race setups, finishes, eliminations, and reconnect/resync snapshots are placed directly. This prevents a reconnect from replaying old moves and keeps the server's positions authoritative. Animation is presentation-only; it never changes match state.
+
+### Structured authoritative events
+
+The server now forwards engine events as `{ type, data }` records instead of dropping the event payload. Clients can use the matching `move` event to distinguish a warp from normal travel, and the Pixi board plays the existing warp effect or renders power, trip, star, and elimination feedback. Events remain presentation hints only; snapshots still define the authoritative board state.
