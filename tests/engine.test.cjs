@@ -223,3 +223,49 @@ test("a complete race ends with two finishers and awards the correct places", as
   assert.deepEqual([...awards].map(a => a.points), [3, 1]);
   assert.equal(game.scores.reduce((sum, score) => sum + score, 0), 4);
 });
+
+
+test("Alchemist can turn a low roll into a move of four", async () => {
+  const game = makeEngine({ roll: async () => 2, askYesNo: async () => true });
+  game.racers = racersAt([["alchemist", 0, 0], ["coach", 1, 10], ["hare", 2, 15], ["banana", 3, 20]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[0].pos, 4);
+});
+
+test("Cheerleader rallies the last-place racer before her own turn", async () => {
+  const game = makeEngine({ askYesNo: async () => true });
+  game.racers = racersAt([["cheerleader", 0, 5], ["gunk", 1, 0], ["coach", 2, 4], ["alchemist", 3, 3]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[1].pos, 2);
+  assert.equal(game.racers[0].pos, 8);
+});
+
+test("Hypnotist warps a selected racer onto his space before moving", async () => {
+  const game = makeEngine({
+    askYesNo: async () => true,
+    askTarget: async () => "coach"
+  });
+  game.racers = racersAt([["hypnotist", 0, 5], ["coach", 1, 10], ["gunk", 2, 0], ["alchemist", 3, 15]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[1].pos, 5);
+  assert.equal(game.racers[0].pos, 7);
+});
+
+test("Duelist wins a tied duel and advances two spaces", async () => {
+  const game = makeEngine({
+    askYesNo: async () => true,
+    askTarget: async () => "coach",
+    roll: async () => 4
+  });
+  game.racers = racersAt([["duelist", 0, 5], ["coach", 1, 5], ["gunk", 2, 0], ["alchemist", 3, 15]]);
+  await game.resolveStop(game.racers[1]);
+  assert.equal(game.racers[0].pos, 7);
+  assert.equal(game.racers[1].pos, 5);
+});
+
+test("Legs can skip the roll and move exactly five spaces", async () => {
+  const game = makeEngine({ askYesNo: async () => true });
+  game.racers = racersAt([["legs", 0, 0], ["coach", 1, 10], ["hare", 2, 15], ["banana", 3, 20]]);
+  await game.takeTurn(game.racers[0]);
+  assert.equal(game.racers[0].pos, 5);
+});
