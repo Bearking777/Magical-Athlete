@@ -1224,14 +1224,14 @@ function renderMultiplayerBoard(state) {
   multiplayerBoardSignature=signature;multiplayerBoardRaceIndex=model.raceIndex;
   cam.tx=0;cam.ty=-33;cam.tz=1;
  }else{
-  const moves=planPixiMoves(multiplayerLastRacers,model.racers);
+  const moves=planPixiMoves(multiplayerLastRacers,model.racers,state.events||[]);
   const generation=multiplayerRenderGeneration;
   if(moves.length){
    multiplayerAnimationQueue=multiplayerAnimationQueue.then(async()=>{
     if(generation!==multiplayerRenderGeneration)return;
     for(const move of moves){
      if(generation!==multiplayerRenderGeneration)return;
-     await animateMove(move.id,move.from,move.to,false);
+     await animateMove(move.id,move.from,move.to,move.warp);
     }
    }).catch(error=>console.warn("Multiplayer board animation:",error));
   }
