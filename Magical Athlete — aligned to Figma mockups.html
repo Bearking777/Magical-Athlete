@@ -1198,7 +1198,7 @@ let multiplayerBoardRaceIndex = null;
 let multiplayerLastRacers = [];
 let multiplayerAnimationQueue = Promise.resolve();
 let multiplayerRenderGeneration = 0;
-let multiplayerEventCursor = 0;
+let multiplayerEventSequence = 0;
 let multiplayerNarrationRoomId = null;
 let multiplayerNarrationSequence = 0;
 function renderMultiplayerNarration(state) {
@@ -1218,15 +1218,15 @@ function renderMultiplayerNarration(state) {
 }
 function clearMultiplayerBoard() {
  multiplayerRenderGeneration++;
- multiplayerLastRacers=[];multiplayerEventCursor=0;activeId=null;
+ multiplayerLastRacers=[];multiplayerEventSequence=0;activeId=null;
  if(multiplayerBoardSignature!==null){clearViews();drawBoard("mild");}
  multiplayerBoardSignature=null;multiplayerBoardRaceIndex=null;
 }
-function renderMultiplayerEventEffects(events) {
- if(!Array.isArray(events))return;
- if(events.length<multiplayerEventCursor)multiplayerEventCursor=0;
- const fresh=events.slice(multiplayerEventCursor);
- multiplayerEventCursor=events.length;
+function renderMultiplayerEventEffects(events, sequence=0) {
+ if(!Array.isArray(events)||!Number.isSafeInteger(sequence))return;
+ const freshCount=Math.max(0,sequence-multiplayerEventSequence);
+ const fresh=freshCount?events.slice(-Math.min(freshCount,events.length)):[];
+ multiplayerEventSequence=sequence;
  for(const event of fresh){
   const data=event&&event.data||{};
   const id=data.racer,view=id&&views[id];
@@ -1268,7 +1268,7 @@ function renderMultiplayerBoard(state) {
   drawBoard(model.track);makeViews(model.racers);drawActiveRings();
   multiplayerBoardSignature=signature;multiplayerBoardRaceIndex=model.raceIndex;
   cam.tx=0;cam.ty=-33;cam.tz=1;
-  multiplayerEventCursor=(state.events||[]).length;
+  multiplayerEventSequence=Number.isSafeInteger(state.eventSequence)?state.eventSequence:0;
  }else{
   const moves=planPixiMoves(multiplayerLastRacers,model.racers,state.events||[]);
   const generation=multiplayerRenderGeneration;
@@ -1283,7 +1283,7 @@ function renderMultiplayerBoard(state) {
   }
  }
  multiplayerLastRacers=model.racers.map(r=>({...r}));
- renderMultiplayerEventEffects(state.events||[]);
+ renderMultiplayerEventEffects(state.events||[],state.eventSequence||0);
  const live=model.racers.filter(r=>!r.finished&&!r.eliminated);
  const best=live.length?Math.max(...live.map(r=>r.pos)):-1;
  const leaders=live.filter(r=>r.pos===best&&best>0);
