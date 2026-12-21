@@ -115,7 +115,11 @@ test("cancels and closes safely", async () => {
 
 test("rejects submissions when no prompt is pending and malformed choice sets", () => {
   const broker = createInputBroker();
-  assert.equal(broker.submit({ actionId: "idle" }).code, "NO_PENDING_ACTION");
+  const idleAction = createPlayerAction({
+    actionId: "idle", type: PLAYER_ACTION_TYPES.DRAFT_PICK,
+    playerId: "p1", turnId: "idle-turn", value: "hare",
+  });
+  assert.equal(broker.submit(idleAction).code, "NO_PENDING_ACTION");
   assert.throws(() => broker.waitForAction({
     type: PLAYER_ACTION_TYPES.DRAFT_PICK,
     playerId: "p1",
