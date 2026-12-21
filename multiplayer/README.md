@@ -50,3 +50,20 @@ node --test multiplayer/protocol.test.mjs
 
 These protocol modules are still groundwork: the existing single-player HTML
 engine has not yet been switched over to send or receive these actions.
+
+## Duplicate-action protection
+
+`action-gate.mjs` adds a process-local guard around protocol validation. It
+rejects reuse of an action ID with a different payload and identifies exact
+retries so the caller does not apply the same player choice twice.
+
+This is a small in-memory helper, not durable production idempotency. A real
+multiplayer server must persist action IDs and match-state changes atomically,
+so a server restart or multiple server instances cannot process the same action
+twice. The cache limit is configurable and old in-memory IDs are evicted.
+
+Run all multiplayer foundation tests from the repository root:
+
+```sh
+node --test multiplayer/*.test.mjs
+```
