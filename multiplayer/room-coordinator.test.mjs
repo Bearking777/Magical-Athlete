@@ -103,6 +103,10 @@ test("disconnect and authenticated reconnect preserve a reserved seat and privat
   const view = coordinator.reconnect({ roomId, authenticatedPlayerId: playerId });
   assert.equal(view.room.players.find(player => player.playerId === playerId).connected, true);
   assert.equal(view.pendingPrompt.turnId, prompt.turnId);
+  const otherPlayerId = playerId === "user-a" ? "user-b" : "user-a";
+  assert.equal(coordinator.getMatchView({
+    roomId, authenticatedPlayerId: otherPlayerId,
+  }).pendingPrompt, null);
   coordinator.closeMatch(roomId, "test cleanup");
   await assert.rejects(coordinator.getMatchCompletion(roomId), /test cleanup/);
 });
@@ -127,4 +131,38 @@ test("rejects duplicate room codes rather than silently overwriting a room", () 
   assert.throws(() => coordinator.createRoom({
     authenticatedPlayerId: "b", displayName: "B",
   }), /unique room code/);
+});
+
+test("coordinator marks the room finished when the authoritative cup completes", async () => {
+  let coordinator;
+  let actionNumber = 0;
+  let resolveFinished;
+  const finished = new Promise(resolve => { resolveFinished = resolve; });
+  coordinator = makeCoordinator({
+    onPrompt: (roomId, prompt) => {
+      const value = prompt.type === "roll.request"
+        ? true
+        : prompt.type === "power.confirm"
+          ? false
+          : prompt.allowedChoices[0];
+      queueMicrotask(() => coordinator.submitAction({
+        roomId,
+        authenticatedPlayerId: prompt.playerId,
+        action: createPlayerAction({
+          actionId: `room-auto-${++actionNumber}`,
+          type: prompt.type,
+          playerId: "untrusted-client-value",
+          turnId: prompt.turnId,
+          value,
+        }),
+      }));
+    },
+    onMatchFinished: (roomId, standings) => resolveFinished({ roomId, standings }),
+  });
+  const roomId = readyTwo(coordinator);
+  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const result = await finished;
+  assert.equal(result.roomId, roomId);
+  assert.equal(result.standings.length, 4);
+  assert.equal(coordinator.getRoom(roomId).status, "finished");
 });
