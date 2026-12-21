@@ -1198,11 +1198,33 @@ let multiplayerBoardRaceIndex = null;
 let multiplayerLastRacers = [];
 let multiplayerAnimationQueue = Promise.resolve();
 let multiplayerRenderGeneration = 0;
+let multiplayerEventCursor = 0;
 function clearMultiplayerBoard() {
  multiplayerRenderGeneration++;
- multiplayerLastRacers=[];
+ multiplayerLastRacers=[];multiplayerEventCursor=0;
  if(multiplayerBoardSignature!==null){clearViews();drawBoard("mild");}
  multiplayerBoardSignature=null;multiplayerBoardRaceIndex=null;
+}
+function renderMultiplayerEventEffects(events) {
+ if(!Array.isArray(events))return;
+ if(events.length<multiplayerEventCursor)multiplayerEventCursor=0;
+ const fresh=events.slice(multiplayerEventCursor);
+ multiplayerEventCursor=events.length;
+ for(const event of fresh){
+  const data=event&&event.data||{};
+  const id=data.racer,view=id&&views[id];
+  if(!view)continue;
+  if(event.type==="power"||event.type==="trip"){
+   if(data.text)bubble(id,data.text);
+   if(event.type==="power")burst(view.wrap.x,view.wrap.y-70,12,["✦","●"],[0xf5b921,0xffffff]);
+  }else if(event.type==="star"){
+   bubble(id,"+1 STAR!");
+   burst(view.wrap.x,view.wrap.y-85,22,["★","✦"],[0xf5b921,0xffffff]);
+  }else if(event.type==="eliminate"){
+   bubble(id,"CHOMP!");
+   burst(view.wrap.x,view.wrap.y-55,16,["●","✦"],[0xe23b2e,0xffffff]);
+  }
+ }
 }
 function renderMultiplayerBoard(state) {
  const snapshot=state&&state.snapshot;
@@ -1223,6 +1245,7 @@ function renderMultiplayerBoard(state) {
   drawBoard(model.track);makeViews(model.racers);drawActiveRings();
   multiplayerBoardSignature=signature;multiplayerBoardRaceIndex=model.raceIndex;
   cam.tx=0;cam.ty=-33;cam.tz=1;
+  multiplayerEventCursor=(state.events||[]).length;
  }else{
   const moves=planPixiMoves(multiplayerLastRacers,model.racers,state.events||[]);
   const generation=multiplayerRenderGeneration;
@@ -1237,6 +1260,7 @@ function renderMultiplayerBoard(state) {
   }
  }
  multiplayerLastRacers=model.racers.map(r=>({...r}));
+ renderMultiplayerEventEffects(state.events||[]);
  const live=model.racers.filter(r=>!r.finished&&!r.eliminated);
  const best=live.length?Math.max(...live.map(r=>r.pos)):-1;
  const leaders=live.filter(r=>r.pos===best&&best>0);
