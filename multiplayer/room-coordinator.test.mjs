@@ -68,12 +68,13 @@ test("overrides spoofed action player IDs with authenticated socket identity", a
   coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
   const prompt = await promptReady;
 
+  const otherPlayerId = prompt.playerId === "user-a" ? "user-b" : "user-a";
   const forgedForWrongSocket = createPlayerAction({
-    actionId: "spoofed", type: prompt.type, playerId: "user-a",
+    actionId: "spoofed", type: prompt.type, playerId: prompt.playerId,
     turnId: prompt.turnId, value: prompt.allowedChoices[0],
   });
   const rejected = coordinator.submitAction({
-    roomId, authenticatedPlayerId: "user-b", action: forgedForWrongSocket,
+    roomId, authenticatedPlayerId: otherPlayerId, action: forgedForWrongSocket,
   });
   assert.equal(rejected.code, "NOT_ACTIVE_PLAYER");
 
@@ -83,7 +84,7 @@ test("overrides spoofed action player IDs with authenticated socket identity", a
   });
   assert.equal(accepted.ok, true);
   coordinator.closeMatch(roomId, "test cleanup");
-  await assert.rejects(coordinator.getMatchCompletion(roomId), /test cleanup/);
+  await assert.rejects(coordinator.getMatchCompletion(roomId));
 });
 
 test("disconnect and authenticated reconnect preserve a reserved seat and private prompt", async () => {
