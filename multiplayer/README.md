@@ -243,3 +243,11 @@ server-only. The room coordinator and WebSocket gateway send sanitized public
 snapshots that omit RNG state, preventing clients from predicting future rolls.
 Compact event snapshots also omit presentation log history; a full server
 checkpoint remains available through the authoritative match runner.
+
+## PixiJS board synchronization
+
+`pixi-state-adapter.mjs` converts a sanitized public engine snapshot into an immutable presentation model: track variant, race index, team rosters, scores, racer positions, and racer status. It deliberately has no PixiJS dependency, so snapshot validation can be tested independently.
+
+The main HTML now subscribes to the lobby controller's state and feeds each authoritative snapshot into its existing PixiJS board. It reuses the original board artwork, racer sprites, podium, and score HUD. Multiplayer does not create a local `Engine`, calculate rolls, or accept client-authored positions/scores; the server snapshot remains the source of truth. Leaving a room clears the multiplayer board state. The lobby still handles private prompts while the board remains synchronized behind it.
+
+This is the first presentation bridge. Remote prompt choices currently remain in the accessible lobby panel, and server events currently update the board from snapshots rather than replaying every local animation. Full event-by-event animation and a visual browser/device QA pass remain follow-up work.
