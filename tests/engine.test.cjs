@@ -302,3 +302,16 @@ test("every engine event has a matching presentation handler", () => {
   assert.ok(emitted.size > 0);
   for (const event of emitted) assert.ok(handled.has(event), `missing presentation handler for ${event}`);
 });
+
+
+test("the complete browser application script parses cleanly", () => {
+  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+    .map(m => m[1].trim())
+    .filter(Boolean);
+  assert.ok(scripts.length > 0, "the game should contain an inline application script");
+  for (const [index, source] of scripts.entries()) {
+    assert.doesNotThrow(
+      () => new vm.Script(source, { filename: `magical-athlete-inline-${index}.js` })
+    );
+  }
+});
