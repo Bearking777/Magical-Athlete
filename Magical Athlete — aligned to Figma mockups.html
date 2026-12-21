@@ -288,12 +288,15 @@ const GOLD=[3,4,4,5], SILVER=[1,2,2,3];
 const FINISH=30;
 const WILD_SPECIALS={4:{type:"star"},6:{type:"arrow",d:2},9:{type:"rock"},12:{type:"star"},14:{type:"arrow",d:-2},
  17:{type:"rock"},19:{type:"arrow",d:2},21:{type:"star"},23:{type:"rock"},25:{type:"arrow",d:-2},27:{type:"star"}};
-const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const shuffle=(a,random=Math.random)=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 const nm=id=>RACERS[id].name;
 
 class Engine{
  constructor(hooks){
   this.h=hooks;
+  // Optional injected RNG keeps bot decisions reproducible in hosted matches.
+  // Existing single-player callers retain Math.random behavior unchanged.
+  this.random=typeof hooks.random==="function"?hooks.random:Math.random;
   this.scores=[0,0,0,0];
   this.teams=[[],[],[],[]];
   this.used=[[],[],[],[]];       // racer ids already raced, per player
@@ -315,7 +318,7 @@ class Engine{
 
  /* ---------- draft ---------- */
  async draft(){
-  const pool=shuffle(Object.keys(RACERS));   // 17 racers
+  const pool=shuffle(Object.keys(RACERS),this.random);   // 17 racers
   const rounds=[
     {reveal:pool.slice(0,8),  order:[0,1,2,3,3,2,1,0]},
     {reveal:pool.slice(8,16), order:[3,2,1,0,0,1,2,3]},
@@ -333,7 +336,7 @@ class Engine{
       if(!available.includes(pick))pick=available[0];
     }else{
       await this.h.wait(650);
-      pick=[...available].sort((a,b)=>(RACERS[b].rating+Math.random()*3)-(RACERS[a].rating+Math.random()*3))[0];
+      pick=[...available].sort((a,b)=>(RACERS[b].rating+this.random()*3)-(RACERS[a].rating+this.random()*3))[0];
     }
     available=available.filter(x=>x!==pick);
     this.teams[p].push(pick);
@@ -354,8 +357,8 @@ class Engine{
   for(let p=1;p<4;p++){
    const left=this.teams[p].filter(id=>!this.used[p].includes(id));
    // bots: slight preference for strong racers in later (higher-value) races
-   picks[p]=[...left].sort((a,b)=>(RACERS[b].rating*(0.6+this.raceIndex*0.25)+Math.random()*4)
-                                 -(RACERS[a].rating*(0.6+this.raceIndex*0.25)+Math.random()*4))[0];
+   picks[p]=[...left].sort((a,b)=>(RACERS[b].rating*(0.6+this.raceIndex*0.25)+this.random()*4)
+                                 -(RACERS[a].rating*(0.6+this.raceIndex*0.25)+this.random()*4))[0];
   }
   for(let p=0;p<4;p++)this.used[p].push(picks[p]);
   this.racers=picks.map((id,owner)=>({id,owner,pos:0,tripped:false,finished:false,eliminated:false,place:0}));
@@ -571,7 +574,7 @@ class Engine{
     const last=act.filter(o=>o.pos===minPos);
     const yes=await this.ask(r,"Cheerleader 📣",
       `Rally? Last-place racer(s) (${last.map(o=>nm(o.id)).join(", ")}) move 2, then Cheerleader moves 1.`,
-      ()=>last.includes(r)||Math.random()<0.3);
+      ()=>last.includes(r)||this.random()<0.3);
     if(yes){
       this.say(`Cheerleader rallies the back of the pack! 📣`);
       await this.ev("power",{racer:"cheerleader",text:"GO GO GO! 📣",fx:"hearts"});
