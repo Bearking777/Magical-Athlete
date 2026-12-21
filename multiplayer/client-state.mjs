@@ -17,6 +17,7 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
     snapshot: null,
     pendingPrompt: null,
     events: [],
+    eventSequence: 0,
     narration: [],
     narrationSequence: 0,
     standings: null,
@@ -62,6 +63,7 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
             snapshot: null,
             pendingPrompt: null,
             events: [],
+            eventSequence: 0,
             narration: [],
             narrationSequence: 0,
             standings: null,
@@ -75,7 +77,8 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
         update({ pendingPrompt: clone(payload.prompt), error: null });
         return true;
       case SERVER_MESSAGE_TYPES.MATCH_EVENT:
-        update({ events: [...state.events, clone(payload.event)].slice(-maxEvents) });
+        update({ events: [...state.events, clone(payload.event)].slice(-maxEvents),
+          eventSequence: state.eventSequence + 1 });
         return true;
       case SERVER_MESSAGE_TYPES.MATCH_NARRATION:
         if (typeof payload.line !== "string") return false;
@@ -118,6 +121,7 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
       snapshot: null,
       pendingPrompt: null,
       events: [],
+      eventSequence: 0,
       narration: [],
       narrationSequence: 0,
       standings: null,
