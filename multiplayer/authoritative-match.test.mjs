@@ -42,6 +42,8 @@ test("runs a complete four-race cup with human seats and server-controlled dice"
   assert.equal(match.getPendingPrompt(), null);
   assert.ok(snapshots.length > 0);
   assert.equal(snapshots.every(snapshot => snapshot.log.length === 0), true);
+  assert.equal(snapshots.every(snapshot => !("rng" in snapshot)), true);
+  assert.equal("rng" in match.getSnapshot(), true);
   assert.equal(match.getSnapshot().raceIndex, 3);
 });
 
