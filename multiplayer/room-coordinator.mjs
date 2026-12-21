@@ -91,10 +91,12 @@ export function createRoomCoordinator({
 
   function cancelFallback(roomId, playerId) {
     const key = fallbackKey(roomId, playerId);
-    const handle = fallbackTimers.get(key);
-    if (handle !== undefined) {
-      try { cancelSchedule(handle); } catch (error) {
-        reportCallbackError(error, "cancelSchedule", roomId);
+    if (fallbackTimers.has(key)) {
+      const handle = fallbackTimers.get(key);
+      if (handle !== undefined) {
+        try { cancelSchedule(handle); } catch (error) {
+          reportCallbackError(error, "cancelSchedule", roomId);
+        }
       }
       fallbackTimers.delete(key);
     }
