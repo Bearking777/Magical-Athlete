@@ -183,3 +183,13 @@ export function restoreEngineState(engine, snapshot) {
 
   return engine;
 }
+
+/**
+ * Strip server-only random generator state before sending snapshots to clients.
+ * Public snapshots are view data and must not be passed to restoreEngineState.
+ */
+export function toPublicEngineSnapshot(snapshot) {
+  const clean = validateSnapshot(snapshot);
+  const { rng, ...publicSnapshot } = clean;
+  return publicSnapshot;
+}
