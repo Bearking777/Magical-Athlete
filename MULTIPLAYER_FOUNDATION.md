@@ -6,11 +6,11 @@ Add 2–4 player online multiplayer to Magical Athlete while preserving the curr
 
 ## Current implementation
 
-The game is currently a single-page HTML application using PixiJS 7.4.2. The rules engine and presentation code live in the same file. The presentation layer creates an `Engine` with hooks for narration, waiting, events, dice rolls, and player choices. The game loop runs a four-race cup.
+The game is a single-page HTML application using PixiJS 7.4.2. Its presentation remains in the HTML file, while the shared rules engine now lives in `multiplayer/engine.mjs` and is imported by the browser as an ES module. The engine exposes hooks for narration, events, dice rolls, and player choices, and runs the original four-race cup.
 
-The current interaction model is local-human-versus-bots: player 0 uses the human input flow, while other players are automated. Random choices are made inside the engine, so independent clients cannot safely reproduce the same game state without changing how randomness and actions are handled.
+The default interaction model remains local-human-versus-bots: player 0 uses the human input flow, while other seats are automated. Optional hooks now support deterministic random sources and any number of human seats. Versioned state snapshots, a validated action protocol, a remote input broker, and a server-side hook adapter are in place as groundwork.
 
-There is no room service, authoritative multiplayer host, reconnect flow, or persistent player identity yet.
+There is not yet a deployed room service, authoritative multiplayer host, persistent identity, or browser realtime transport.
 
 ## Architecture decision
 
@@ -65,12 +65,7 @@ No backend or credentials are currently configured in this repository. Before im
 
 ## Current implementation notes
 
-The first engine-preparation slice is now present in `multiplayer/` and in the
-embedded engine. The rules engine is now extracted into `multiplayer/engine.mjs` and imported by the browser HTML. Multiplayer seat routing is
-available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be
-supplied through `hooks.rng`. The existing presentation still generates its
-own local die result, so online dice must be moved behind the authoritative
-server/controller before public multiplayer release.
+The rules engine is extracted into `multiplayer/engine.mjs` and imported by the browser HTML. Multiplayer seat routing is available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be supplied through `hooks.rng`. The existing local presentation still generates its own die result; the server-side adapter instead accepts a roll request and generates the number itself. The visible game has not yet been connected to the remote adapter.
 
 The room module is currently a pure state machine, not a deployed room service.
 Reconnect authorization, code uniqueness, expiry, persistence, and realtime
