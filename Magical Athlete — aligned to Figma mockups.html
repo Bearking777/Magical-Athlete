@@ -370,7 +370,11 @@ class Engine{
   const startPlayer=this.raceIndex%4;
   let turn=startPlayer, guard=0;
   while(!this.raceOver){
-   if(++guard>400){this.say("The officials call the race — too many laps!");break;}
+   if(++guard>400){
+    this.say("The officials call the race — too many laps!");
+    this.raceOver=true;
+    break;
+   }
    const r=this.racers[turn%4]; turn++;
    if(r.finished||r.eliminated)continue;
    if(this.active().length<=1)break;
