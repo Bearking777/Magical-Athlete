@@ -12,13 +12,15 @@ export function createMultiplayerLobbyController({ client, onChange = () => {} }
   const model = createMultiplayerClientState({ onChange });
   const unsubscribeMessages = client.subscribe(message => model.applyMessage(message));
   const unsubscribeState = client.subscribeState(connection => model.setConnection(connection));
-  let actionNumber = 0;
-
   function createActionId() {
     const cryptoApi = globalThis.crypto;
     if (cryptoApi && typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
-    actionNumber++;
-    return `client-action-${Date.now()}-${actionNumber}`;
+    if (cryptoApi && typeof cryptoApi.getRandomValues === "function") {
+      const bytes = new Uint8Array(16);
+      cryptoApi.getRandomValues(bytes);
+      return [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    }
+    throw new Error("A cryptographically secure action ID generator is required.");
   }
 
   async function connect() {
