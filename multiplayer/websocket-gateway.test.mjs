@@ -65,6 +65,17 @@ function authenticate(socket, playerId) {
   socket.receive(CLIENT_MESSAGE_TYPES.AUTH, { accessToken: `valid-access-token-${playerId}` });
 }
 
+
+test("closes connections when access-token verification rejects the identity", async () => {
+  const gateway = makeGateway();
+  const socket = gateway.webSocketServer.connect();
+  socket.receive(CLIENT_MESSAGE_TYPES.AUTH, { accessToken: "invalid-access-token-12345" });
+  await tick();
+  assert.equal(socket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "AUTH_FAILED");
+  assert.equal(socket.readyState, 3);
+  gateway.close();
+});
+
 test("requires authentication before accepting room commands", async () => {
   const gateway = makeGateway();
   const socket = gateway.webSocketServer.connect();
