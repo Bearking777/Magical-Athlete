@@ -463,7 +463,7 @@ class Engine{
     }
   }
   // passing triggers (forward movement only, warps never pass)
-  if(!opts.warp&&dest>from&&!r.finished){
+  if(!opts.warp&&dest>from){
     const passed=this.active().filter(o=>o!==r&&from<o.pos&&dest>o.pos);
     // current player's power first: Centaur knockback
     if(r.id==="centaur"&&passed.length&&this.guardChain()){
