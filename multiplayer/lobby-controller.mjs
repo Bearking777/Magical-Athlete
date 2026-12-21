@@ -9,7 +9,13 @@ export function createMultiplayerLobbyController({ client, onChange = () => {} }
   }
   if (typeof onChange !== "function") throw new TypeError("onChange must be a function.");
 
-  const model = createMultiplayerClientState({ onChange });
+  const listeners = new Set();
+  const model = createMultiplayerClientState({ onChange: state => {
+    try { onChange(state); } catch { /* observers cannot interrupt controller updates */ }
+    for (const listener of [...listeners]) {
+      try { listener(state); } catch { /* one view cannot block another */ }
+    }
+  } });
   const unsubscribeMessages = client.subscribe(message => model.applyMessage(message));
   const unsubscribeState = client.subscribeState(connection => model.setConnection(connection));
   function createActionId() {
@@ -70,6 +76,12 @@ export function createMultiplayerLobbyController({ client, onChange = () => {} }
     resync: () => client.resync(),
     respondToPrompt,
     getState: model.getState,
+    subscribe(listener) {
+      if (typeof listener !== "function") throw new TypeError("listener must be a function.");
+      listeners.add(listener);
+      listener(model.getState());
+      return () => listeners.delete(listener);
+    },
     dispose,
   });
 }
