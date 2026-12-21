@@ -30,7 +30,8 @@ Do not place server secrets or privileged database keys in the browser HTML.
 - [x] Add a server-side hook adapter that routes human picks, power prompts, and roll requests through the validated input broker; the server generates die values from its seeded RNG.
 - [x] Add an in-process authoritative match runner that executes the complete four-race cup and exposes validated action submission, event callbacks, and snapshots.
 - [x] Add a browser transport wrapper for authentication, room commands, player actions, reconnect, and resync.
-- [ ] Build the visible lobby/prompt UI and connect it to the existing PixiJS presentation.
+- [x] Add an accessible DOM lobby/prompt view and observable lobby controller; the host app can mount it when auth and a WebSocket endpoint are configured.
+- [ ] Mount the lobby view inside the existing PixiJS/HTML presentation after selecting a real auth provider and endpoint.
 - [ ] Deploy the runner in a persistent host with durable match recovery.
 
 ### 2. Add authoritative match coordination
