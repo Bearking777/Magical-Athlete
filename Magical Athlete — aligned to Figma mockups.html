@@ -441,11 +441,11 @@ class Engine{
   if(this.raceOver||r.finished||r.eliminated||delta===0)return;
   const from=r.pos;
   let dest=Math.max(0,Math.min(FINISH,from+delta));
-  const crossing=from+delta>=FINISH;
-  // Huge Baby blocks every kind of landing, including warps and swaps.
+  // Huge Baby blocks every kind of landing, including overshoots of Finish.
+  // Only the final, unblocked destination determines whether a racer finishes.
   dest=await this.babyLanding(r,dest);
   if(this.raceOver)return;
-  if(dest===from&&!crossing){
+  if(dest===from&&dest<FINISH){
     await this.ev("bump",{racer:r.id});
     return;
   }
@@ -453,7 +453,7 @@ class Engine{
   const suckerCanFollow=!opts.warp&&sucker&&sucker!==r&&!sucker.finished&&!sucker.eliminated&&sucker.pos===from;
   r.pos=dest;
   await this.ev("move",{racer:r.id,from,to:dest,warp:!!opts.warp,cause:opts.cause||"move"});
-  if(crossing||dest>=FINISH){await this.finishRacer(r);if(this.raceOver)return;}
+  if(dest>=FINISH){await this.finishRacer(r);if(this.raceOver)return;}
   // Suckerfish follows along
   if(suckerCanFollow&&!this.raceOver){
     const yes=await this.ask(sucker,"Suckerfish 🐠",
