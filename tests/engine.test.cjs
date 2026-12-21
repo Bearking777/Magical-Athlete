@@ -205,3 +205,21 @@ test("Flip Flop only offers racers on different spaces as swap targets", async (
   assert.equal(game.racers[0].pos, 10);
   assert.equal(game.racers[3].pos, 0);
 });
+
+
+test("a complete race ends with two finishers and awards the correct places", async () => {
+  const game = makeEngine({ roll: async () => 3 });
+  game.raceIndex = 0;
+  game.racers = racersAt([
+    ["alchemist", 0, 0],
+    ["coach", 1, 0],
+    ["gunk", 2, 0],
+    ["banana", 3, 0]
+  ]);
+  const awards = await game.runRace();
+  assert.equal(game.raceOver, true);
+  assert.equal(game.finished.length, 2);
+  assert.deepEqual(game.finished.map(r => r.place), [1, 2]);
+  assert.deepEqual(awards.map(a => a.points), [3, 1]);
+  assert.equal(game.scores.reduce((sum, score) => sum + score, 0), 4);
+});
