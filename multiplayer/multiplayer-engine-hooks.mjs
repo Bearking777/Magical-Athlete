@@ -42,7 +42,12 @@ export function createMultiplayerEngineHooks({
     rng,
     isHumanPlayer: seat => playerIdForSeat(seat) !== null,
     say,
-    event,
+    event: async (type, data = {}) => {
+      if (typeof type !== "string" || !type.trim()) {
+        throw new TypeError("Engine event type must be a non-empty string.");
+      }
+      await event({ type, data });
+    },
     wait: async () => {},
     askPick: async (seat, candidates, context = {}) => {
       const playerId = playerIdForSeat(seat);
