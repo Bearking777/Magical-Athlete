@@ -296,7 +296,8 @@ class Engine{
   this.h=hooks;
   // Optional injected RNG keeps bot decisions reproducible in hosted matches.
   // Existing single-player callers retain Math.random behavior unchanged.
-  this.random=typeof hooks.random==="function"?hooks.random:Math.random;
+  this.rng=typeof hooks.random==="function"?null:(hooks.rng&&typeof hooks.rng.next==="function"?hooks.rng:null);
+  this.random=typeof hooks.random==="function"?hooks.random:(this.rng?this.rng.next.bind(this.rng):Math.random);
   this.scores=[0,0,0,0];
   this.teams=[[],[],[],[]];
   this.used=[[],[],[],[]];       // racer ids already raced, per player
