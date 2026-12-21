@@ -167,6 +167,7 @@ export function createWebSocketGateway({
 
       const previous = sessionsByPlayer.get(identity.id);
       if (previous && previous !== session) {
+        previous.superseded = true;
         try { previous.socket.close(4001, "Session replaced by a new connection."); } catch { /* ignore */ }
       }
       session.playerId = identity.id;
@@ -214,6 +215,7 @@ export function createWebSocketGateway({
     try {
       switch (type) {
         case CLIENT_MESSAGE_TYPES.ROOM_CREATE: {
+          if (session.roomId) throw new Error("Leave your current room before creating another.");
           const room = coordinator.createRoom({
             authenticatedPlayerId: session.playerId,
             displayName: payload.displayName || session.displayName,
@@ -223,6 +225,7 @@ export function createWebSocketGateway({
           break;
         }
         case CLIENT_MESSAGE_TYPES.ROOM_JOIN: {
+          if (session.roomId) throw new Error("Leave your current room before joining another.");
           const room = coordinator.joinRoom({
             code: payload.code,
             authenticatedPlayerId: session.playerId,
@@ -313,7 +316,7 @@ export function createWebSocketGateway({
       if (session.playerId && sessionsByPlayer.get(session.playerId) === session) {
         sessionsByPlayer.delete(session.playerId);
       }
-      if (session.roomId && session.playerId) {
+      if (!session.superseded && session.roomId && session.playerId) {
         try {
           coordinator.disconnect({
             roomId: session.roomId,
