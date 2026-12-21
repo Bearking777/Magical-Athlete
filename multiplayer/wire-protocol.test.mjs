@@ -80,3 +80,20 @@ test("creates versioned server messages and validates message types", () => {
   assert.throws(() => createServerMessage("room.admin", {}), TypeError);
   assert.throws(() => createServerMessage(SERVER_MESSAGE_TYPES.ERROR, "not-object"), TypeError);
 });
+
+test("parses server messages and builds only valid client envelopes", async () => {
+  const server = JSON.stringify({
+    version: WIRE_PROTOCOL_VERSION,
+    type: SERVER_MESSAGE_TYPES.ROOM_STATE,
+    payload: { room: { status: "waiting" } },
+    requestId: "response-1",
+  });
+  const parsed = (await import("./wire-protocol.mjs")).parseServerMessage(server);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.message.requestId, "response-1");
+  const { createClientMessage, serializeClientMessage } = await import("./wire-protocol.mjs");
+  assert.deepEqual(createClientMessage(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true }).payload, { ready: true });
+  assert.equal(JSON.parse(serializeClientMessage(CLIENT_MESSAGE_TYPES.ROOM_START, {})).type, "room.start");
+  assert.throws(() => createClientMessage(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: "yes" }), TypeError);
+  assert.equal((await import("./wire-protocol.mjs")).parseServerMessage("{}").ok, false);
+});
