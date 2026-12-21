@@ -269,3 +269,22 @@ test("Legs can skip the roll and move exactly five spaces", async () => {
   await game.takeTurn(game.racers[0]);
   assert.equal(game.racers[0].pos, 5);
 });
+
+
+test("four-race cup completes and awards at least the full placement-point pool", async () => {
+  const game = makeEngine({ roll: async () => 3 });
+  for (let race = 0; race < 4; race++) {
+    game.raceIndex = race;
+    game.racers = racersAt([
+      ["alchemist", 0, 0],
+      ["coach", 1, 0],
+      ["gunk", 2, 0],
+      ["banana", 3, 0]
+    ]);
+    await game.runRace();
+    assert.equal(game.raceOver, true);
+    assert.equal(game.finished.length, 2);
+  }
+  const placementPoints = [3 + 1, 4 + 2, 4 + 2, 5 + 3].reduce((sum, points) => sum + points, 0);
+  assert.ok(game.scores.reduce((sum, score) => sum + score, 0) >= placementPoints);
+});
