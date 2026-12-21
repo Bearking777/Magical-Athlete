@@ -21,11 +21,12 @@ Do not place server secrets or privileged database keys in the browser HTML.
 ## Milestones
 
 ### 1. Prepare the rules engine
-- Extract rules and state transitions from the presentation layer without changing game behavior.
-- Inject a seeded random-number generator instead of calling global randomness directly.
-- Give every action a clear, serializable shape.
-- Add versioned state serialization and deterministic replay tests.
-- Keep the existing single-player flow working through a local controller.
+- [x] Add an injectable seeded random source for draft shuffle and bot decisions, preserving the default single-player behavior.
+- [x] Route draft/race picks and power prompts through any seat configured as human; retain player-zero-only behavior by default.
+- [x] Define versioned, serializable player intents and validate them against server-owned phase, player, turn, and legal-choice context.
+- [x] Add versioned engine-state snapshots, including racer finish-order relinking and seeded RNG checkpoint/restore.
+- [x] Add deterministic draft, protocol, action-deduplication, and snapshot tests.
+- [ ] Complete the local controller extraction and route every race roll through an authoritative host interface.
 
 ### 2. Add authoritative match coordination
 - Create and join private rooms using short room codes.
@@ -59,3 +60,13 @@ Do not place server secrets or privileged database keys in the browser HTML.
 ## Backend choice
 
 No backend or credentials are currently configured in this repository. Before implementing room networking, choose a hosted realtime service or a dedicated WebSocket server. Keep the game rules independent of that provider so the transport can be changed without rewriting gameplay.
+
+## Current implementation notes
+
+The first engine-preparation slice is now present in `multiplayer/` and in the
+embedded engine. The engine remains in the original HTML file; it has not been
+fully extracted into a standalone rules package. Multiplayer seat routing is
+available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be
+supplied through `hooks.rng`. The existing presentation still generates its
+own local die result, so online dice must be moved behind the authoritative
+server/controller before public multiplayer release.
