@@ -103,3 +103,17 @@ selection prompts to route through that seat's existing hooks. Seats marked
 false continue using the existing bot decisions. The engine does not yet own
 network transport or wait for remote clients itself; the server/controller
 must implement those hooks and enforce turn deadlines.
+
+## Private-room lifecycle
+
+`room-state.mjs` implements backend-neutral room transitions: create, join,
+ready checks, host-only start, disconnect/reconnect seat reservation, and host
+transfer while in the lobby. Rooms support two to four players and use fixed
+seat indexes so turn ownership stays stable.
+
+These pure transitions must run on the trusted server, inside a serialized
+command handler or database transaction. The backend must generate unique
+room codes, authenticate player IDs, issue and verify reconnect credentials,
+persist state, broadcast updates, and expire abandoned rooms. In particular,
+`authorizedPlayerId` in `reconnectPlayer` must be derived from a verified
+server-side credential, never trusted from the client request.
