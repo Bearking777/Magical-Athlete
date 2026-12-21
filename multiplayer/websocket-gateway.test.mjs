@@ -123,6 +123,7 @@ test("creates a private room and starts an authenticated two-player match", asyn
   assert.ok(host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
   assert.ok(guest.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
   assert.equal(host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT).payload.snapshot.version, 1);
+  assert.equal("rng" in host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT).payload.snapshot, false);
 
   const prompt = host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt ??
     guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt;
