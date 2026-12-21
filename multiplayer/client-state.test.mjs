@@ -89,3 +89,19 @@ test("does not clear a private prompt when receiving an event-only snapshot", ()
   }});
   assert.equal(state.getState().pendingPrompt.turnId, "t1");
 });
+
+test("stores bounded server narration and clears it when switching rooms", () => {
+  const state = createMultiplayerClientState({ maxEvents: 2 });
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.ROOM_STATE, payload: {
+    room: { roomId: "room-a", code: "K7M4Q9" },
+  }});
+  for (const line of ["Draft begins", "Huge Baby is drafted", "Race begins"]) {
+    state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_NARRATION, payload: { line } });
+  }
+  assert.deepEqual(state.getState().narration, ["Huge Baby is drafted", "Race begins"]);
+  state.applyMessage({ type: SERVER_MESSAGE_TYPES.ROOM_STATE, payload: {
+    room: { roomId: "room-b", code: "R8T2V6" },
+  }});
+  assert.deepEqual(state.getState().narration, []);
+  assert.equal(state.applyMessage({ type: SERVER_MESSAGE_TYPES.MATCH_NARRATION, payload: { line: 42 } }), false);
+});
