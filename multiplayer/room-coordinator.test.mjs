@@ -166,3 +166,84 @@ test("coordinator marks the room finished when the authoritative cup completes",
   assert.equal(result.standings.length, 4);
   assert.equal(coordinator.getRoom(roomId).status, "finished");
 });
+
+test("auto-resolves an offline player's pending prompt when the reconnect window expires", async () => {
+  let now = 100;
+  let coordinator;
+  let promptResolve;
+  const promptReady = new Promise(resolve => { promptResolve = resolve; });
+  const scheduled = [];
+  const sentPrompts = [];
+  coordinator = createRoomCoordinator({
+    clock: () => now,
+    generateRoomCode: () => "K7M4Q9",
+    generateRoomId: () => "room-timeout",
+    generateSeed: () => "timeout-seed",
+    generateActionId: () => "server-fallback",
+    schedule: (callback, delay) => {
+      const task = { callback, delay, cancelled: false };
+      scheduled.push(task);
+      return task;
+    },
+    cancelSchedule: task => { task.cancelled = true; },
+    onPrompt: (_roomId, prompt) => {
+      sentPrompts.push(prompt);
+      if (sentPrompts.length === 1) promptResolve(prompt);
+    },
+  });
+  const roomId = readyTwo(coordinator);
+  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const prompt = await promptReady;
+  now = 200;
+  coordinator.disconnect({
+    roomId, authenticatedPlayerId: prompt.playerId, reconnectWindowMs: 1000,
+  });
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].delay, 1000);
+
+  now = 1200;
+  scheduled[0].callback();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(sentPrompts.length >= 2, "the engine should continue to the next human prompt");
+  assert.notEqual(sentPrompts[1].turnId, prompt.turnId);
+  coordinator.closeMatch(roomId, "test cleanup");
+  await assert.rejects(coordinator.getMatchCompletion(roomId));
+});
+
+test("reconnecting before timeout cancels fallback and preserves the pending prompt", async () => {
+  let now = 100;
+  let promptResolve;
+  const promptReady = new Promise(resolve => { promptResolve = resolve; });
+  const scheduled = [];
+  const coordinator = createRoomCoordinator({
+    clock: () => now,
+    generateRoomCode: () => "K7M4Q9",
+    generateRoomId: () => "room-reconnect",
+    generateSeed: () => "reconnect-seed",
+    schedule: (callback, delay) => {
+      const task = { callback, delay, cancelled: false };
+      scheduled.push(task);
+      return task;
+    },
+    cancelSchedule: task => { task.cancelled = true; },
+    onPrompt: (_roomId, prompt) => promptResolve(prompt),
+  });
+  const roomId = readyTwo(coordinator);
+  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const prompt = await promptReady;
+  now = 200;
+  coordinator.disconnect({
+    roomId, authenticatedPlayerId: prompt.playerId, reconnectWindowMs: 5000,
+  });
+  const task = scheduled[0];
+  now = 300;
+  const view = coordinator.reconnect({ roomId, authenticatedPlayerId: prompt.playerId });
+  assert.equal(task.cancelled, true);
+  task.callback();
+  assert.equal(view.pendingPrompt.turnId, prompt.turnId);
+  assert.equal(coordinator.getMatchView({
+    roomId, authenticatedPlayerId: prompt.playerId,
+  }).pendingPrompt.turnId, prompt.turnId);
+  coordinator.closeMatch(roomId, "test cleanup");
+  await assert.rejects(coordinator.getMatchCompletion(roomId));
+});
