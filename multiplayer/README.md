@@ -132,3 +132,16 @@ The broker is process-local. A production room host must persist enough prompt
 metadata to rebuild the pending prompt after restart and reissue it to a
 reconnected player. The current broker intentionally supports one pending
 choice because the existing engine awaits its hooks serially.
+
+## Server-side engine hook adapter
+
+`multiplayer-engine-hooks.mjs` connects the embedded engine's existing hook
+interface to the remote input broker and a snapshot-capable seeded RNG. It maps
+verified room seats to human players, leaves unoccupied seats as bots, routes
+all human choices to validated prompts, and generates every die result on the
+server. Client roll requests only trigger a roll; the client never supplies the
+number.
+
+This is the server-side hook adapter, not yet a deployed multiplayer server.
+The UI still uses its local hook object, and the engine itself remains embedded
+in the large HTML file until the extraction step.
