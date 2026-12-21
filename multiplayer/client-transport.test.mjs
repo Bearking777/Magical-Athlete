@@ -148,3 +148,23 @@ test("rejects duplicate active connections and invalid URLs", async () => {
     getAccessToken: async () => "a-valid-access-token-long-enough",
   }), /ws:\/\//);
 });
+
+test("rejects authentication failures and closes the unauthenticated socket", async () => {
+  FakeWebSocket.instances = [];
+  const client = createMultiplayerClient({
+    url: "wss://game.example/ws",
+    WebSocketImpl: FakeWebSocket,
+    getAccessToken: async () => "a-valid-access-token-long-enough",
+  });
+  const connected = client.connect();
+  await tick();
+  const socket = FakeWebSocket.instances[0];
+  socket.receive(SERVER_MESSAGE_TYPES.ERROR, {
+    code: "AUTH_FAILED",
+    message: "Access token expired.",
+  });
+  await assert.rejects(connected, /Access token expired/);
+  assert.equal(socket.readyState, 3);
+  assert.equal(client.isAuthenticated, false);
+  assert.equal(client.getState(), "disconnected");
+});
