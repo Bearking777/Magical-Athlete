@@ -188,3 +188,12 @@ This coordinator is deliberately in-memory. It is the application layer for a
 future server transport, not a deployed backend: production still needs durable
 room/match storage, cross-process coordination, authentication middleware,
 room expiry, and a persistent host.
+
+## Browser WebSocket client
+
+`client-transport.mjs` provides a browser-side connection wrapper for the
+gateway. It authenticates with an access-token provider, exposes room and
+action commands, parses server messages, and supports explicit reconnect
+followed by `resync()`. It intentionally does not create a UI or automatically
+retry actions; the presentation layer decides when to reconnect and how to
+render room state, prompts, events, and snapshots.
