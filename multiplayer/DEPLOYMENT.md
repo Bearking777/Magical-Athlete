@@ -79,8 +79,9 @@ The current coordinator and gateway run in one process and keep room state,
 match state, reconnect routing, and duplicate-action history in memory. Before
 launching publicly, add:
 
-- Durable room and match snapshots, including the seeded RNG state and pending
-  prompt metadata.
+- Durable server-only room and match snapshots, including the seeded RNG state
+  and pending prompt metadata. Never send RNG seed/state fields to clients; the
+  gateway broadcasts sanitized public snapshots.
 - Atomic persistence of action IDs and state transitions (for idempotent retry).
 - A durable reconnect credential or identity-provider session policy.
 - A shared store / single-room worker strategy if more than one server process
