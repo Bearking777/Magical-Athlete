@@ -77,6 +77,7 @@ test("creates versioned server messages and validates message types", () => {
   assert.equal(message.version, WIRE_PROTOCOL_VERSION);
   assert.equal(message.requestId, "request-1");
   assert.equal(JSON.parse(serializeServerMessage(SERVER_MESSAGE_TYPES.PONG, {})).type, "pong");
+  assert.equal(JSON.parse(serializeServerMessage(SERVER_MESSAGE_TYPES.MATCH_NARRATION, { line: "Race begins" })).type, "match.narration");
   assert.throws(() => createServerMessage("room.admin", {}), TypeError);
   assert.throws(() => createServerMessage(SERVER_MESSAGE_TYPES.ERROR, "not-object"), TypeError);
 });
