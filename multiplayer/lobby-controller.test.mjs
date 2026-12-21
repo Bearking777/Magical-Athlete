@@ -95,3 +95,24 @@ test("controller exposes room commands and rejects response without a prompt", a
   assert.equal(controller.resync(), true);
   controller.dispose({ close: true });
 });
+
+test("controller subscriptions receive an immediate state and later server updates", async () => {
+  FakeWebSocket.instances = [];
+  const client = createMultiplayerClient({
+    url: "wss://game.example/ws",
+    WebSocketImpl: FakeWebSocket,
+    getAccessToken: async () => "a-valid-access-token-long-enough",
+  });
+  const controller = createMultiplayerLobbyController({ client });
+  const seen = [];
+  const unsubscribe = controller.subscribe(state => seen.push(state.connection));
+  assert.equal(seen[0], "disconnected");
+  const connecting = controller.connect();
+  await tick();
+  const socket = FakeWebSocket.instances[0];
+  socket.receive(SERVER_MESSAGE_TYPES.AUTH_OK, { playerId: "p1" });
+  await connecting;
+  assert.ok(seen.includes("authenticated"));
+  unsubscribe();
+  controller.dispose({ close: true });
+});
