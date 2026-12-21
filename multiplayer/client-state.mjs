@@ -51,9 +51,22 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
           error: null,
         });
         return true;
-      case SERVER_MESSAGE_TYPES.ROOM_STATE:
-        update({ room: clone(payload.room), error: null });
+      case SERVER_MESSAGE_TYPES.ROOM_STATE: {
+        const nextRoom = clone(payload.room);
+        const roomChanged = state.room?.roomId !== nextRoom?.roomId;
+        update({
+          room: nextRoom,
+          ...(roomChanged ? {
+            snapshot: null,
+            pendingPrompt: null,
+            events: [],
+            standings: null,
+            matchStatus: null,
+          } : {}),
+          error: null,
+        });
         return true;
+      }
       case SERVER_MESSAGE_TYPES.MATCH_PROMPT:
         update({ pendingPrompt: clone(payload.prompt), error: null });
         return true;
