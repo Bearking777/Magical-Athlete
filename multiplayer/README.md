@@ -251,3 +251,7 @@ checkpoint remains available through the authoritative match runner.
 The main HTML now subscribes to the lobby controller's state and feeds each authoritative snapshot into its existing PixiJS board. It reuses the original board artwork, racer sprites, podium, and score HUD. Multiplayer does not create a local `Engine`, calculate rolls, or accept client-authored positions/scores; the server snapshot remains the source of truth. Leaving a room clears the multiplayer board state. The lobby still handles private prompts while the board remains synchronized behind it.
 
 This is the first presentation bridge. Remote prompt choices currently remain in the accessible lobby panel, and server events currently update the board from snapshots rather than replaying every local animation. Full event-by-event animation and a visual browser/device QA pass remain follow-up work.
+
+### Snapshot-driven racer animations
+
+`pixi-move-planner.mjs` compares consecutive public snapshots and identifies movement for racers that already exist and remain active. The browser serializes those movement animations through the original Pixi hop/tween system, while new race setups, finishes, eliminations, and reconnect/resync snapshots are placed directly. This prevents a reconnect from replaying old moves and keeps the server's positions authoritative. Animation is presentation-only; it never changes match state.
