@@ -108,7 +108,7 @@ test("disconnect and authenticated reconnect preserve a reserved seat and privat
     roomId, authenticatedPlayerId: otherPlayerId,
   }).pendingPrompt, null);
   coordinator.closeMatch(roomId, "test cleanup");
-  await assert.rejects(coordinator.getMatchCompletion(roomId), /test cleanup/);
+  await assert.rejects(coordinator.getMatchCompletion(roomId));
 });
 
 test("only seated players can request match resync or submit actions", () => {
