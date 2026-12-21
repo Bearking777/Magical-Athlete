@@ -422,6 +422,17 @@ class Engine{
   return true;
  }
 
+ async babyLanding(r,dest){
+  const baby=this.byId("baby");
+  if(baby&&baby!==r&&!baby.finished&&!baby.eliminated&&dest===baby.pos&&dest>0&&dest<FINISH){
+   dest=Math.max(0,baby.pos-1);
+   this.say(`Huge Baby blocks ${nm(r.id)} — stop behind her!`);
+   await this.ev("power",{racer:"baby",text:"NOPE! 👶",fx:"hearts"});
+   await this.powerFired(baby);
+  }
+  return dest;
+ }
+
  /* ---------- movement core ----------
     opts: {cause, warp} — warp ignores passing and Suckerfish.          */
  async moveRacer(r,delta,opts={}){
@@ -429,15 +440,9 @@ class Engine{
   const from=r.pos;
   let dest=Math.max(0,Math.min(FINISH,from+delta));
   const crossing=from+delta>=FINISH;
-  // Huge Baby blocks stopping on her space (except Start / Finish)
-  const baby=this.byId("baby");
-  if(baby&&baby!==r&&!baby.finished&&!baby.eliminated&&dest===baby.pos&&dest>0&&dest<FINISH){
-    dest=Math.max(0,baby.pos-1);
-    this.say(`Huge Baby blocks ${nm(r.id)} — stop behind her!`);
-    await this.ev("power",{racer:"baby",text:"NOPE! 👶",fx:"hearts"});
-    await this.powerFired(baby);
-    if(this.raceOver)return;
-  }
+  // Huge Baby blocks every kind of landing, including warps and swaps.
+  dest=await this.babyLanding(r,dest);
+  if(this.raceOver)return;
   if(dest===from&&!crossing){
     await this.ev("bump",{racer:r.id});
     return;
@@ -596,10 +601,17 @@ class Engine{
         if(t){
           this.say(`Hypnotist warps ${nm(t.id)} back to his space! 🌀`);
           await this.ev("power",{racer:"hypnotist",text:"look into my eyes… 🌀",fx:"swirl"});
-          const from=t.pos; t.pos=r.pos;
-          await this.ev("move",{racer:t.id,from,to:t.pos,warp:true,cause:"hypnotist"});
+          const from=t.pos;
+          const dest=await this.babyLanding(t,r.pos);
+          if(this.raceOver)return;
+          if(dest===from)await this.ev("bump",{racer:t.id});
+          else{
+            t.pos=dest;
+            await this.ev("move",{racer:t.id,from,to:t.pos,warp:true,cause:"hypnotist"});
+          }
           await this.powerFired(r);
-          await this.resolveStop(t,{cause:"hypnotist"});
+          if(this.raceOver)return;
+          if(dest!==from)await this.resolveStop(t,{cause:"hypnotist"});
           if(this.raceOver||r.finished||r.eliminated)return;
         }
       }
@@ -624,13 +636,20 @@ class Engine{
       if(t){
         this.say(`Flip Flop swaps spaces with ${nm(t.id)}! 🩴`);
         await this.ev("power",{racer:"flipflop",text:"SWAP! 🩴",fx:"swirl"});
-        const a=r.pos,b=t.pos; r.pos=b; t.pos=a;
-        await this.ev("move",{racer:r.id,from:a,to:b,warp:true,cause:"flipflop"});
-        await this.ev("move",{racer:t.id,from:b,to:a,warp:true,cause:"flipflop"});
+        const a=r.pos,b=t.pos;
+        const rDest=await this.babyLanding(r,b);
+        if(this.raceOver)return;
+        const tDest=await this.babyLanding(t,a);
+        if(this.raceOver)return;
+        r.pos=rDest; t.pos=tDest;
+        if(rDest!==a)await this.ev("move",{racer:r.id,from:a,to:rDest,warp:true,cause:"flipflop"});
+        else await this.ev("bump",{racer:r.id});
+        if(tDest!==b)await this.ev("move",{racer:t.id,from:b,to:tDest,warp:true,cause:"flipflop"});
+        else await this.ev("bump",{racer:t.id});
         await this.powerFired(r);
-        if(b>=FINISH)await this.finishRacer(r);
-        await this.resolveStop(t,{cause:"flipflop"});
-        if(!this.raceOver)await this.resolveStop(r,{cause:"flipflop"});
+        if(rDest>=FINISH)await this.finishRacer(r);
+        if(tDest!==b)await this.resolveStop(t,{cause:"flipflop"});
+        if(!this.raceOver&&rDest!==a)await this.resolveStop(r,{cause:"flipflop"});
         return;
       }
     }
