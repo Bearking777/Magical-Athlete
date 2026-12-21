@@ -589,7 +589,7 @@ test("seeded full-cup simulations preserve race and scoring invariants", async (
         }
         assert.equal(awards.length, game.finished.length);
         for (const award of awards) {
-          assert.equal(award.points, award.place === 1 ? GOLD[race] : SILVER[race]);
+          assert.equal(award.points, award.place === 1 ? [3, 4, 4, 5][race] : [1, 2, 2, 3][race]);
           assert.ok(Number.isInteger(award.player) && award.player >= 0 && award.player < 4);
         }
       }
