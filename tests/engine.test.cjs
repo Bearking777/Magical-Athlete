@@ -196,7 +196,7 @@ test("Flip Flop only offers racers on different spaces as swap targets", async (
     askYesNo: async () => true,
     askTarget: async (_player, _title, candidates) => {
       offered = [...candidates];
-      return candidates[0];
+      return "alchemist";
     }
   });
   game.racers = racersAt([["flipflop", 0, 0], ["gunk", 1, 0], ["coach", 2, 5], ["alchemist", 3, 10]]);
