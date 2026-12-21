@@ -35,3 +35,18 @@ test("shared engine exports every symbol imported by the browser entry", () => {
   assert.ok(WILD_SPECIALS[4]);
   assert.equal(nm("hare"), RACERS.hare.name);
 });
+
+test("multiplayer board consumes authoritative movement and effect events", () => {
+  assert.match(html, /from "\.\/multiplayer\/pixi-move-planner\.mjs"/);
+  assert.match(html, /planPixiMoves\(multiplayerLastRacers,model\.racers,state\.events\|\|\[\]\)/);
+  assert.match(html, /animateMove\(move\.id,move\.from,move\.to,move\.warp\)/);
+  assert.match(html, /renderMultiplayerEventEffects\(state\.events\|\|\[\]\)/);
+  assert.match(html, /event\.type==="star"/);
+  assert.match(html, /event\.type==="eliminate"/);
+});
+
+test("multiplayer turn prompts use readable labels but submit original choices", () => {
+  assert.match(html, /formatPromptChoice\(activePrompt, choice\)/);
+  assert.match(html, /controller\.respondToPrompt\(choice\)/);
+  assert.match(html, /"Your turn — roll the dice"/);
+});
