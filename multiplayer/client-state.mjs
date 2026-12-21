@@ -97,6 +97,12 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
     }
   }
 
+  function clearPendingPrompt(turnId) {
+    if (turnId !== undefined && state.pendingPrompt?.turnId !== turnId) return false;
+    update({ pendingPrompt: null });
+    return true;
+  }
+
   function clearRoom() {
     update({
       room: null,
@@ -113,6 +119,7 @@ export function createMultiplayerClientState({ maxEvents = 200, onChange = () =>
     getState,
     setConnection,
     applyMessage,
+    clearPendingPrompt,
     clearRoom,
   });
 }
