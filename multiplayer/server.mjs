@@ -68,7 +68,9 @@ export async function createMagicalAthleteServer({
     },
   });
 
-  const recovery = await gateway.coordinator.recoverMatches();\n\n  let closing = false;
+  const recovery = await gateway.coordinator.recoverMatches();
+
+  let closing = false;
   return Object.freeze({
     server,
     gateway,
