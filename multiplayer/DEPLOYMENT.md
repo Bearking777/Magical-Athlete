@@ -41,22 +41,30 @@ Configure these server environment variables:
 - `MAGICAL_ATHLETE_ALLOWED_ORIGINS`: comma-separated exact browser origins.
   Production origins must use HTTPS; HTTP is accepted only for localhost.
 
-The persistence adapter in `supabase-persistence.mjs` calls four narrowly
-granted Postgres RPCs: atomic room/member upsert, match creation, pending-prompt
-checkpointing, and sequence-guarded match event + snapshot + optional
-idempotency receipt commit. Room transitions now carry monotonic state
-versions, and the room upsert uses compare-and-swap semantics with safe
-same-version retries. The SQL functions are SECURITY INVOKER and their
-EXECUTE grants are limited to `service_role`.
+The persistence adapter in `supabase-persistence.mjs` calls narrowly
+granted Postgres RPCs for atomic room/member upsert, atomic room + match
+creation, pending-prompt checkpointing, sequence-guarded match event +
+snapshot + optional idempotency receipt commit, and atomic match completion
+with result rows. Room transitions carry monotonic state versions, and room
+upserts use compare-and-swap semantics with safe same-version retries. The SQL
+functions are SECURITY INVOKER and their EXECUTE grants are limited to
+`service_role`.
 
-The authoritative event pipeline now propagates checkpoint callback failures
-instead of swallowing them. The WebSocket gateway publishes a match event and
-its corresponding snapshot only after the snapshot callback resolves, and it
-does not send an initial uncheckpointed snapshot at match start. This is a
-fail-closed publication boundary, not yet active database persistence: the
-server startup path still does not instantiate or inject the Supabase
-persistence adapter, room transitions are still in memory, and action
-acknowledgements still precede any durable action receipt.
+When `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (or the legacy
+`SUPABASE_SERVICE_ROLE_KEY`) are configured together, server startup injects
+the persistence adapter into the coordinator. Room create/join/ready/
+disconnect/reconnect/leave transitions are committed before the updated room
+is broadcast. Match creation and the initial private engine checkpoint are
+saved before the engine starts. Pending prompts are saved before they are
+sent to the active player. Every engine event is committed with its private
+engine snapshot and pending prompt; a newly accepted player action is included
+as an idempotency receipt in the same transaction. The gateway waits for that
+checkpoint before acknowledging the action. Match completion and player
+results are persisted atomically.
+
+If persistence is not configured, the host retains its in-memory development
+mode. A persistence failure is fail-closed: the engine stops rather than
+publishing uncommitted match state.
 
 The included `.env.example` lists the variables. The host does not load dotenv
 files automatically; inject values through your hosting provider's environment
@@ -125,9 +133,6 @@ snapshots would not make process-restart recovery safe or correct.
 
 Before public launch, the next backend milestones are:
 
-- Add durable room, match, action-idempotency, and match-result records.
-- Add an atomic server-side transaction for action acceptance and state/event
-  persistence; never acknowledge a player action before its durable commit.
 - Implement and test deterministic engine restoration, including private RNG
   state, pending prompt/broker state, timers, and action history. Private
   state must never be broadcast to clients.
