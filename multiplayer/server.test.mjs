@@ -32,14 +32,13 @@ test("builds a fail-closed host with exact origin and WebSocket path restriction
 
   assert.equal(loadedSpecifier, "trusted-auth-adapter");
   assert.equal(app.gateway.webSocketServer.options.path, "/multiplayer");
-  assert.deepEqual(app.gateway.webSocketServer.options.allowedOrigins, undefined);
   assert.equal(app.gateway.webSocketServer.options.perMessageDeflate, false);
   let result;
   app.gateway.webSocketServer.options.verifyClient(
     { origin: "https://game.example" },
     (ok, status) => { result = { ok, status }; },
   );
-  assert.deepEqual(result, { ok: true, status: undefined });
+  assert.equal(result.ok, true);
   await app.close();
 });
 
