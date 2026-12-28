@@ -40,6 +40,7 @@ test("builds a fail-closed host with exact origin and WebSocket path restriction
   );
   assert.equal(result.ok, true);
   await app.close();
+  assert.deepEqual(leaseCalls, ["acquire", "release"]);
 });
 
 test("refuses to start when the auth adapter has no verifier", async () => {
@@ -57,6 +58,7 @@ test("refuses to start when the auth adapter has no verifier", async () => {
 
 test("does not return a persistent server until startup recovery has completed", async () => {
   let recoveryLoaded = false;
+  const leaseCalls = [];
   const persistentEnv = {
     ...env,
     SUPABASE_URL: "https://example.supabase.co",
@@ -72,6 +74,9 @@ test("does not return a persistent server until startup recovery has completed",
       setMatchPendingPrompt: async () => true,
       commitMatchCheckpoint: async () => ({ ok: true, sequence: 1 }),
       finishMatchRecord: async () => ({ ok: true }),
+      acquireHostLease: async () => { leaseCalls.push("acquire"); return { ok: true, leaseGeneration: 1 }; },
+      renewHostLease: async () => true,
+      releaseHostLease: async () => { leaseCalls.push("release"); return true; },
       loadRecoverableMatches: async () => {
         await new Promise(resolve => setImmediate(resolve));
         recoveryLoaded = true;
@@ -134,4 +139,33 @@ test("refuses to start a second host while another process owns an active match"
     }),
     logger: { error() {} },
   }), /leased by another host/);
+});
+
+
+test("refuses to start when the singleton host lease is already held", async () => {
+  let recoveryLoaded = false;
+  const persistentEnv = {
+    ...env,
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_test",
+  };
+  await assert.rejects(createMagicalAthleteServer({
+    env: persistentEnv,
+    WebSocketServerImpl: FakeWebSocketServer,
+    loadAuthModule: async () => ({ verifyAccessToken: async () => null }),
+    createPersistence: () => ({
+      persistRoomState: async () => ({ ok: true }),
+      startMatchRecord: async () => "match",
+      setMatchPendingPrompt: async () => true,
+      commitMatchCheckpoint: async () => ({ ok: true, sequence: 1 }),
+      finishMatchRecord: async () => ({ ok: true }),
+      loadRecoverableMatches: async () => { recoveryLoaded = true; return []; },
+      abortMatchRecovery: async () => ({ ok: true }),
+      acquireHostLease: async () => ({ ok: false, code: "HOST_LEASE_HELD" }),
+      renewHostLease: async () => true,
+      releaseHostLease: async () => true,
+    }),
+    logger: { error() {} },
+  }), /singleton host lease/);
+  assert.equal(recoveryLoaded, false);
 });
