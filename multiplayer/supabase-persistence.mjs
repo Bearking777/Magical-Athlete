@@ -5,6 +5,8 @@ const RPC = Object.freeze({
   createMatch: "create_match_record",
   prompt: "set_match_pending_prompt",
   checkpoint: "commit_match_checkpoint",
+  startMatch: "start_match_record_atomic",
+  finishMatch: "finish_match_record_atomic",
 });
 
 function required(value, name) {
@@ -82,30 +84,65 @@ export function createSupabasePersistence({
     return data;
   }
 
+  function roomArgs(room, status = room?.status) {
+    if (!room || typeof room !== "object") throw new TypeError("room is required.");
+    const members = Array.isArray(room.players) ? room.players.map(player => ({
+      user_id: player.playerId,
+      display_name: player.displayName,
+      seat: player.seat,
+      ready: !!player.ready,
+      connected: !!player.connected,
+      disconnected_at: player.disconnectedAt == null
+        ? null : new Date(player.disconnectedAt).toISOString(),
+      reconnect_expires_at: player.reconnectExpiresAt == null
+        ? null : new Date(player.reconnectExpiresAt).toISOString(),
+      joined_at: player.joinedAt == null ? null : new Date(player.joinedAt).toISOString(),
+    })) : [];
+    return {
+      p_room_id: room.roomId,
+      p_room_code: room.code,
+      p_host_user_id: room.hostPlayerId,
+      p_status: status,
+      p_room_state: room,
+      p_state_version: Number.isSafeInteger(room.stateVersion) && room.stateVersion > 0
+        ? room.stateVersion : 1,
+      p_members: members,
+    };
+  }
+
   return Object.freeze({
     persistRoomState(room) {
-      if (!room || typeof room !== "object") throw new TypeError("room is required.");
-      const members = Array.isArray(room.players) ? room.players.map(player => ({
-        user_id: player.playerId,
-        display_name: player.displayName,
-        seat: player.seat,
-        ready: !!player.ready,
-        connected: !!player.connected,
-        disconnected_at: player.disconnectedAt == null
-          ? null : new Date(player.disconnectedAt).toISOString(),
-        reconnect_expires_at: player.reconnectExpiresAt == null
-          ? null : new Date(player.reconnectExpiresAt).toISOString(),
-        joined_at: player.joinedAt == null ? null : new Date(player.joinedAt).toISOString(),
-      })) : [];
-      return rpc(RPC.room, {
-        p_room_id: room.roomId,
-        p_room_code: room.code,
-        p_host_user_id: room.hostPlayerId,
-        p_status: room.status,
+      return rpc(RPC.room, roomArgs(room));
+    },
+
+    startMatchRecord(room, engineStateVersion = 1) {
+      if (!Number.isSafeInteger(engineStateVersion) || engineStateVersion < 1) {
+        throw new TypeError("engineStateVersion must be a positive safe integer.");
+      }
+      const args = roomArgs(room, "playing");
+      if (args.p_state_version < 2) {
+        throw new TypeError("A started room must have a state version of at least 2.");
+      }
+      return rpc(RPC.startMatch, {
+        p_room_id: args.p_room_id,
+        p_room_code: args.p_room_code,
+        p_host_user_id: args.p_host_user_id,
+        p_room_state: args.p_room_state,
+        p_state_version: args.p_state_version,
+        p_members: args.p_members,
+        p_engine_state_version: engineStateVersion,
+      });
+    },
+
+    finishMatchRecord({ matchId, room }) {
+      if (!room || room.status !== "finished" || !Number.isSafeInteger(room.stateVersion)) {
+        throw new TypeError("A finished room with a valid state version is required.");
+      }
+      return rpc(RPC.finishMatch, {
+        p_match_id: required(matchId, "matchId"),
         p_room_state: room,
-        p_state_version: Number.isSafeInteger(room.stateVersion) && room.stateVersion > 0
-          ? room.stateVersion : 1,
-        p_members: members,
+        p_state_version: room.stateVersion,
+        p_standings: arguments[0].standings,
       });
     },
 
