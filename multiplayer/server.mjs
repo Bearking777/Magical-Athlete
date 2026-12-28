@@ -16,6 +16,7 @@ export async function createMagicalAthleteServer({
   env = process.env,
   WebSocketServerImpl = WebSocketServer,
   loadAuthModule = specifier => import(specifier),
+  createPersistence = createSupabasePersistence,
   logger = console,
 } = {}) {
   const config = readServerConfig(env);
@@ -27,7 +28,7 @@ export async function createMagicalAthleteServer({
   }
 
   const persistence = config.persistenceEnabled
-    ? createSupabasePersistence({
+    ? createPersistence({
       projectUrl: env.SUPABASE_URL,
       serviceRoleKey: env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY,
     })
