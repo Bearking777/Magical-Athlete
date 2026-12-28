@@ -42,12 +42,11 @@ export function createAuthoritativeMatch({
     say: onNarration,
     event: async event => {
       await onEvent(event);
-      try {
-        const serverSnapshot = serializeEngineState(engine, { includeLog: false });
-        await onSnapshot(toPublicEngineSnapshot(serverSnapshot), event, serverSnapshot);
-      } catch (error) {
-        try { onCallbackError(error, "onSnapshot"); } catch { /* isolate observer failures */ }
-      }
+      // A failed durable checkpoint must fail the engine event itself. Do not
+      // swallow persistence errors here: advancing after a failed write would
+      // leave the live match ahead of its recoverable database state.
+      const serverSnapshot = serializeEngineState(engine, { includeLog: false });
+      await onSnapshot(toPublicEngineSnapshot(serverSnapshot), event, serverSnapshot);
     },
   });
   engine = new Engine(hooks);
