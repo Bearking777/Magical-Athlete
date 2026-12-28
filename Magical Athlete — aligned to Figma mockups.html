@@ -1336,9 +1336,16 @@ function openMultiplayer(){
     if(state.error)console.warn("Magical Athlete multiplayer:",state.error);
    }
   });
+  const statsClient=config.statsClient||null;
+  const loadLeaderboard=typeof config.loadLeaderboard==="function"?config.loadLeaderboard:
+   typeof statsClient?.getLeaderboard==="function"?statsClient.getLeaderboard.bind(statsClient):null;
+  const loadMyStats=typeof config.loadMyStats==="function"?config.loadMyStats:
+   typeof statsClient?.getMyStats==="function"?statsClient.getMyStats.bind(statsClient):null;
   multiplayerView=mountMultiplayerLobby({
    root:$("ma-multiplayer-content"),
    controller:multiplayerController,
+   loadLeaderboard,
+   loadMyStats,
    onError:error=>console.error("Magical Athlete multiplayer UI:",error)
   });
  }catch(error){
