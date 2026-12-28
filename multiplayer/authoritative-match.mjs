@@ -2,7 +2,7 @@ import { Engine } from "./engine.mjs";
 import { SeededRng } from "./seeded-rng.mjs";
 import { createInputBroker } from "./input-broker.mjs";
 import { createMultiplayerEngineHooks } from "./multiplayer-engine-hooks.mjs";
-import { serializeEngineState, toPublicEngineSnapshot } from "./engine-state.mjs";
+import { serializeEngineState, toPublicEngineSnapshot, isSafeExecutionCheckpoint } from "./engine-state.mjs";
 
 /**
  * Run one authoritative four-race cup in a long-lived server process.
@@ -109,6 +109,17 @@ export function createAuthoritativeMatch({
     close,
     getStatus: () => status,
     getSnapshot: () => serializeEngineState(engine),
+    getRecoveryStatus: () => {
+      const snapshot = serializeEngineState(engine);
+      return Object.freeze({
+        phase: snapshot.execution.phase,
+        safeCheckpoint: isSafeExecutionCheckpoint(snapshot),
+        raceIndex: snapshot.execution.raceIndex,
+        nextSeat: snapshot.execution.nextSeat,
+        turnNumber: snapshot.execution.turnNumber,
+        activeRacerId: snapshot.execution.activeRacerId,
+      });
+    },
     getPublicSnapshot: () => toPublicEngineSnapshot(serializeEngineState(engine)),
     getPendingPrompt: () => broker.getPendingPrompt(),
     getActionHistory: () => broker.getActionHistory(),
