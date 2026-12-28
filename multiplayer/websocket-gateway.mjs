@@ -93,25 +93,6 @@ export function createWebSocketGateway({
     for (const session of roomSessions(roomId)) send(session, type, payload);
   }
 
-  function broadcastMatchSnapshot(roomId) {
-    const room = coordinator.getRoom(roomId);
-    for (const player of room.players) {
-      const session = sessionsByPlayer.get(player.playerId);
-      if (!session || session.roomId !== roomId) continue;
-      const view = coordinator.getMatchView({
-        roomId,
-        authenticatedPlayerId: player.playerId,
-      });
-      if (view.snapshot) {
-        send(session, SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT, {
-          snapshot: view.snapshot,
-          matchStatus: view.matchStatus,
-          pendingPrompt: view.pendingPrompt,
-        });
-      }
-    }
-  }
-
   function attachRoom(session, roomId) {
     if (session.roomId && session.roomId !== roomId) detachRoom(session);
     session.roomId = roomId;
@@ -309,7 +290,8 @@ export function createWebSocketGateway({
             roomId: session.roomId,
             authenticatedPlayerId: session.playerId,
           });
-          broadcastMatchSnapshot(session.roomId);
+          // The first public match snapshot is sent by the checkpoint callback,
+          // after persistence has succeeded. Do not publish an uncommitted view.
           break;
         }
         case CLIENT_MESSAGE_TYPES.ROOM_LEAVE: {
