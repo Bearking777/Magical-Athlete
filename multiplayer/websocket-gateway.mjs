@@ -122,14 +122,12 @@ export function createWebSocketGateway({
         report(error, { operation: "onRoomState", roomId: room.roomId });
       }
     },
-    onPrompt(roomId, prompt) {
+    async onPrompt(roomId, prompt) {
+      await coordinatorOptions.onPrompt?.(roomId, prompt);
       for (const session of roomSessions(roomId)) {
         if (session.playerId === prompt.playerId) {
           send(session, SERVER_MESSAGE_TYPES.MATCH_PROMPT, { prompt });
         }
-      }
-      try { coordinatorOptions.onPrompt?.(roomId, prompt); } catch (error) {
-        report(error, { operation: "onPrompt", roomId });
       }
     },
     async onEvent(roomId, event) {
@@ -256,7 +254,7 @@ export function createWebSocketGateway({
       switch (type) {
         case CLIENT_MESSAGE_TYPES.ROOM_CREATE: {
           if (session.roomId) throw new Error("Leave your current room before creating another.");
-          const room = coordinator.createRoom({
+          const room = await coordinator.createRoom({
             authenticatedPlayerId: session.playerId,
             displayName: payload.displayName || session.displayName,
           });
@@ -266,7 +264,7 @@ export function createWebSocketGateway({
         }
         case CLIENT_MESSAGE_TYPES.ROOM_JOIN: {
           if (session.roomId) throw new Error("Leave your current room before joining another.");
-          const room = coordinator.joinRoom({
+          const room = await coordinator.joinRoom({
             code: payload.code,
             authenticatedPlayerId: session.playerId,
             displayName: payload.displayName || session.displayName,
@@ -277,7 +275,7 @@ export function createWebSocketGateway({
         }
         case CLIENT_MESSAGE_TYPES.ROOM_READY: {
           if (!session.roomId) throw new Error("Join a room before changing readiness.");
-          coordinator.setReady({
+          await coordinator.setReady({
             roomId: session.roomId,
             authenticatedPlayerId: session.playerId,
             ready: payload.ready,
@@ -286,7 +284,7 @@ export function createWebSocketGateway({
         }
         case CLIENT_MESSAGE_TYPES.ROOM_START: {
           if (!session.roomId) throw new Error("Join a room before starting a match.");
-          coordinator.startRoom({
+          await coordinator.startRoom({
             roomId: session.roomId,
             authenticatedPlayerId: session.playerId,
           });
@@ -297,7 +295,7 @@ export function createWebSocketGateway({
         case CLIENT_MESSAGE_TYPES.ROOM_LEAVE: {
           if (!session.roomId) throw new Error("You are not in a room.");
           const roomId = session.roomId;
-          const room = coordinator.leave({
+          const room = await coordinator.leave({
             roomId,
             authenticatedPlayerId: session.playerId,
           });
@@ -307,7 +305,7 @@ export function createWebSocketGateway({
         }
         case CLIENT_MESSAGE_TYPES.MATCH_ACTION: {
           if (!session.roomId) throw new Error("Join an active room before sending match actions.");
-          const result = coordinator.submitAction({
+          const result = await coordinator.submitAction({
             roomId: session.roomId,
             authenticatedPlayerId: session.playerId,
             action: payload.action,
@@ -383,10 +381,10 @@ export function createWebSocketGateway({
       }
       if (!session.superseded && session.roomId && session.playerId) {
         try {
-          coordinator.disconnect({
+          void coordinator.disconnect({
             roomId: session.roomId,
             authenticatedPlayerId: session.playerId,
-          });
+          }).catch(error => report(error, { operation: "disconnect", playerId: session.playerId, roomId: session.roomId }));
         } catch (error) {
           report(error, { operation: "disconnect", playerId: session.playerId, roomId: session.roomId });
         }
