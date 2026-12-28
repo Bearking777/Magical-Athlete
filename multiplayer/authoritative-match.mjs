@@ -55,13 +55,30 @@ export function createAuthoritativeMatch({
   let completionPromise = null;
   let failure = null;
 
+  async function checkpointCupPhase(phase, raceIndex = null) {
+    engine.execution = {
+      ...engine.execution,
+      phase,
+      raceIndex,
+      nextSeat: null,
+      activeRacerId: null,
+    };
+    await engine.ev("cupPhase", { phase, raceIndex });
+  }
+
   async function runCup() {
+    await checkpointCupPhase("cup-drafting");
     await engine.draft();
+    await checkpointCupPhase("draft-complete");
     for (let race = 0; race < 4; race++) {
       engine.raceIndex = race;
+      await checkpointCupPhase("race-selection", race);
       await engine.pickRacers();
+      await checkpointCupPhase("race-running", race);
       await engine.runRace();
+      await checkpointCupPhase("race-advancing", race);
     }
+    await checkpointCupPhase("cup-complete", 3);
     return engine.standings();
   }
 
