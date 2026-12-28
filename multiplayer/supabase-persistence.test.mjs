@@ -215,3 +215,29 @@ test("aborts unrecoverable matches through the server-only lifecycle RPC", async
   assert.equal(request.headers.apikey, "sb_secret_test");
   assert.equal("authorization" in request.headers, false);
 });
+
+
+test("upserts authenticated player profiles with server-only credentials", async () => {
+  let request;
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_server_key",
+    fetchImpl: async (url, init) => {
+      request = { url, init };
+      return response(204, null);
+    },
+  });
+  assert.equal(await persistence.upsertPlayerProfile(
+    "8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",
+    "  Magical Athlete Player With Long Name  "
+  ), true);
+  assert.match(request.url, /player_profiles\?on_conflict=user_id$/);
+  assert.equal(request.init.method, "POST");
+  assert.equal(request.init.headers.apikey, "sb_secret_server_key");
+  assert.equal("authorization" in request.init.headers, false);
+  assert.equal(request.init.headers.prefer, "resolution=merge-duplicates,return=minimal");
+  assert.deepEqual(JSON.parse(request.init.body), {
+    user_id: "8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",
+    display_name: "Magical Athlete Player W",
+  });
+});
