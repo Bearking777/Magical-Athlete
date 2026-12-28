@@ -81,7 +81,7 @@ export function createActionGate({ getContext, maxRememberedActions = DEFAULT_CA
           !Object.hasOwn(PLAYER_ACTION_PHASES, action.type) ||
           typeof action.playerId !== "string" || !action.playerId.trim() || action.playerId.length > 128 ||
           typeof action.turnId !== "string" || !action.turnId.trim() || action.turnId.length > 128 ||
-          !(typeof action.value === "string" || typeof action.value === "boolean" ||
+          !(typeof action.value === "string" && action.value.length <= 128 || typeof action.value === "boolean" ||
             (typeof action.value === "number" && Number.isFinite(action.value))) ||
           restored.has(action.actionId)) {
         throw new TypeError("Action gate snapshot contains a malformed or duplicate action.");
