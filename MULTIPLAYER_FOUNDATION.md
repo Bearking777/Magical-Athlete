@@ -65,8 +65,8 @@ require an account, network connection, or multiplayer configuration.
 - [x] Add an RLS-protected aggregate leaderboard and own-player statistics.
 - [ ] Deploy the Node host behind a production WSS endpoint and configure
   production origin allowlists.
-- [x] Add per-match ownership leases, heartbeat renewal, and database fencing
-  generations to every match mutation.
+- [x] Add a singleton host lease plus per-match ownership leases, heartbeat
+  renewal, and database fencing generations to every match mutation.
 - [ ] Add cross-host room routing/affinity and shared room-command coordination.
   The service remains single-process until this is implemented.
 
@@ -121,8 +121,10 @@ skipping a player decision.
 
 Reconnect reservations are restored from the persisted room state. A player
 can rediscover their room using their authenticated identity after restart.
-Fenced match leases now prevent two hosts from mutating the same match, but
-they do not route a reconnecting client to the host that owns its room. Shared
+A singleton host lease prevents a second host process from starting, and
+per-match fencing prevents stale owners from mutating a match. These controls
+are deliberately conservative; they do not route a reconnecting client to a
+host that owns its room. Shared
 room routing/affinity and cross-host room-command coordination are still
 required before enabling multiple host instances.
 
