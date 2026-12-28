@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SeededRng } from "./seeded-rng.mjs";
-import { serializeEngineState, restoreEngineState, toPublicEngineSnapshot, ENGINE_STATE_VERSION } from "./engine-state.mjs";
+import { serializeEngineState, restoreEngineState, toPublicEngineSnapshot, isSafeExecutionCheckpoint, ENGINE_STATE_VERSION } from "./engine-state.mjs";
 
 function makeEngine(seed = "state-test") {
   return {
@@ -96,5 +96,31 @@ test("rejects snapshots from an unknown RNG algorithm before mutating an engine"
   const target = makeEngine("target-seed");
   const before = target.rng.snapshot();
   assert.throws(() => restoreEngineState(target, snapshot), /rng snapshot is malformed/);
+  assert.deepEqual(target.rng.snapshot(), before);
+});
+
+
+test("round-trips the authoritative turn cursor and distinguishes safe checkpoints", () => {
+  const source = makeEngine();
+  source.execution = { phase: "between-turns", raceIndex: 1, nextSeat: 2, turnNumber: 17, activeRacerId: null };
+  const snapshot = serializeEngineState(source);
+  assert.equal(isSafeExecutionCheckpoint(snapshot), true);
+  const target = makeEngine("cursor-target");
+  restoreEngineState(target, JSON.parse(JSON.stringify(snapshot)));
+  assert.deepEqual(target.execution, source.execution);
+
+  const midTurn = { ...snapshot, execution: { ...snapshot.execution, phase: "turn-running", activeRacerId: "rocket" } };
+  assert.equal(isSafeExecutionCheckpoint(midTurn), false);
+});
+
+test("rejects malformed execution cursors before restoring engine state", () => {
+  const source = makeEngine();
+  const snapshot = serializeEngineState(source);
+  const target = makeEngine("cursor-invalid-target");
+  const before = target.rng.snapshot();
+  assert.throws(() => restoreEngineState(target, {
+    ...snapshot,
+    execution: { phase: "turn-running", raceIndex: 1, nextSeat: 9, turnNumber: -1, activeRacerId: null },
+  }), /execution cursor is malformed/);
   assert.deepEqual(target.rng.snapshot(), before);
 });
