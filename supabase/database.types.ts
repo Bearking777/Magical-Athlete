@@ -20,7 +20,7 @@ export type Database = {
     Views: { [_ in never]: never }
     Functions: {
       commit_match_checkpoint: {
-        Args: { p_action_id?: string; p_action_outcome?: Json; p_action_user_id?: string; p_engine_snapshot: Json; p_event_data: Json; p_event_type: string; p_expected_sequence: number; p_match_id: string; p_pending_prompt?: Json; p_request_hash?: string }
+        Args: { p_action_id?: string; p_action_outcome?: Json; p_action_payload?: Json; p_action_user_id?: string; p_engine_snapshot: Json; p_event_data: Json; p_event_type: string; p_expected_sequence: number; p_match_id: string; p_pending_prompt?: Json; p_request_hash?: string }
         Returns: Json
       }
       abort_unrecoverable_match: {
