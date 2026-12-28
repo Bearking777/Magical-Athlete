@@ -47,9 +47,16 @@ checkpointing, and sequence-guarded match event + snapshot + optional
 idempotency receipt commit. Room transitions now carry monotonic state
 versions, and the room upsert uses compare-and-swap semantics with safe
 same-version retries. The SQL functions are SECURITY INVOKER and their
-EXECUTE grants are limited to `service_role`. This adapter is a tested
-server-side building block; the current coordinator has not yet been wired to
-await these writes, so live room/match state is still in memory.
+EXECUTE grants are limited to `service_role`.
+
+The authoritative event pipeline now propagates checkpoint callback failures
+instead of swallowing them. The WebSocket gateway publishes a match event and
+its corresponding snapshot only after the snapshot callback resolves, and it
+does not send an initial uncheckpointed snapshot at match start. This is a
+fail-closed publication boundary, not yet active database persistence: the
+server startup path still does not instantiate or inject the Supabase
+persistence adapter, room transitions are still in memory, and action
+acknowledgements still precede any durable action receipt.
 
 The included `.env.example` lists the variables. The host does not load dotenv
 files automatically; inject values through your hosting provider's environment
