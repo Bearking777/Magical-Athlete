@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 
 const RPC = Object.freeze({
   room: "persist_room_state",
-  createMatch: "create_match_record",
   prompt: "set_match_pending_prompt",
   checkpoint: "commit_match_checkpoint",
   startMatch: "start_match_record_atomic",
@@ -200,16 +199,6 @@ export function createSupabasePersistence({
         p_standings: standings,
         p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
-      });
-    },
-
-    createMatchRecord(roomId, engineStateVersion = 1) {
-      if (!Number.isSafeInteger(engineStateVersion) || engineStateVersion < 1) {
-        throw new TypeError("engineStateVersion must be a positive safe integer.");
-      }
-      return rpc(RPC.createMatch, {
-        p_room_id: required(roomId, "roomId"),
-        p_engine_state_version: engineStateVersion,
       });
     },
 
