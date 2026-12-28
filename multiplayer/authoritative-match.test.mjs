@@ -128,6 +128,7 @@ test("fails the match instead of advancing when a durable snapshot checkpoint fa
 test("restores duplicate-action history before the authoritative match starts", async () => {
   const savedHistory = {
     version: 1,
+    nextPromptNumber: 2,
     actions: [{
       version: 1,
       actionId: "already-accepted",
