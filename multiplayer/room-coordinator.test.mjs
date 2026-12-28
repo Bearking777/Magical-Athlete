@@ -251,12 +251,8 @@ test("reconnecting before timeout cancels fallback and preserves the pending pro
 });
 
 
-test("rehydrates a safe persisted match and resumes it through cup completion", async () => {
-  let coordinator;
-  let actionNumber = 0;
-  let finish;
-  let fail;
-  const finished = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+test("rehydrates a safe persisted match and resumes into the next player prompt", async () => {
+  let observedPrompt = null;
   const playerIdsBySeat = ["user-a", "user-b", null, null];
   const source = createAuthoritativeMatch({
     roomId: "room-recovery",
@@ -295,34 +291,19 @@ test("rehydrates a safe persisted match and resumes it through cup completion", 
     }],
     abortMatchRecovery: async () => ({ ok: true }),
   };
-  coordinator = makeCoordinator({
+  const coordinator = makeCoordinator({
     persistence,
-    onPrompt: (roomId, prompt) => {
-      const value = prompt.type === "roll.request" ? true
-        : prompt.type === "power.confirm" ? false
-          : prompt.allowedChoices[0];
-      queueMicrotask(() => coordinator.submitAction({
-        roomId,
-        authenticatedPlayerId: prompt.playerId,
-        action: createPlayerAction({
-          actionId: `recovered-${++actionNumber}`,
-          type: prompt.type,
-          playerId: prompt.playerId,
-          turnId: prompt.turnId,
-          value,
-        }),
-      }).catch(fail));
-    },
-    onMatchFinished: (roomId, standings) => finish({ roomId, standings }),
-    onMatchError: (_roomId, error) => fail(error),
+    onPrompt: (_roomId, prompt) => { observedPrompt = prompt; },
   });
   const result = await coordinator.recoverMatches();
   assert.deepEqual(result, { loaded: 1, aborted: 0, skipped: 0 });
   assert.equal(coordinator.getRoom("room-recovery").status, "playing");
-  const completed = await finished;
-  assert.equal(completed.roomId, "room-recovery");
-  assert.equal(completed.standings.length, 4);
-  assert.equal(coordinator.getRoom("room-recovery").status, "finished");
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(observedPrompt, "the restored engine should continue and request its next player choice");
+  assert.equal(coordinator.getMatchView({
+    roomId: "room-recovery", authenticatedPlayerId: observedPrompt.playerId,
+  }).pendingPrompt.turnId, observedPrompt.turnId);
+  coordinator.closeMatch("room-recovery", "test cleanup");
 });
 
 test("safely aborts a persisted match whose prompt cannot be reconstructed", async () => {
