@@ -7,6 +7,7 @@ import {
   reconnectPlayer as reconnectPlayerState,
   leaveWaitingRoom,
   finishRoom,
+  restoreRoomState,
 } from "./room-state.mjs";
 import { createAuthoritativeMatch } from "./authoritative-match.mjs";
 import { ENGINE_STATE_VERSION } from "./engine-state.mjs";
@@ -653,5 +654,6 @@ export function createRoomCoordinator({
     getMatchView,
     getMatchCompletion,
     closeMatch,
+    recoverMatches,
   });
 }
