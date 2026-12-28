@@ -111,6 +111,11 @@ export function createAuthoritativeMatch({
     getSnapshot: () => serializeEngineState(engine),
     getPublicSnapshot: () => toPublicEngineSnapshot(serializeEngineState(engine)),
     getPendingPrompt: () => broker.getPendingPrompt(),
+    getActionHistory: () => broker.getActionHistory(),
+    restoreActionHistory: state => {
+      if (status !== "created") throw new Error("Action history must be restored before the match starts.");
+      return broker.restoreActionHistory(state);
+    },
     getFailure: () => failure,
     getCompletion: () => completionPromise,
   });
