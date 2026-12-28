@@ -48,6 +48,8 @@ test("commits checkpoint through server-only RPC with action receipt", async () 
     event: { type: "draftPick", data: { player: 0, pick: "banana" } },
     engineSnapshot: { version: 1 },
     action,
+    leaseOwner: "host-1",
+    leaseGeneration: 2,
   });
   assert.deepEqual(result, { ok: true, sequence: 7 });
   assert.equal(calls[0].url, "https://example.supabase.co/rest/v1/rpc/commit_match_checkpoint");
@@ -55,6 +57,8 @@ test("commits checkpoint through server-only RPC with action receipt", async () 
   assert.equal(calls[0].init.headers.authorization, "Bearer server-only-test-secret");
   const body = JSON.parse(calls[0].init.body);
   assert.equal(body.p_expected_sequence, 6);
+  assert.equal(body.p_lease_owner, "host-1");
+  assert.equal(body.p_lease_generation, 2);
   assert.equal(body.p_action_id, action.actionId);
   assert.deepEqual(body.p_action_payload, action);
   assert.equal(body.p_request_hash, hashPlayerAction(action));
@@ -70,7 +74,7 @@ test("sends modern secret keys only as API keys, not as bearer JWTs", async () =
       return response(200, true);
     },
   });
-  await persistence.setMatchPendingPrompt("match-id", null);
+  await persistence.setMatchPendingPrompt("match-id", null, "host-1", 1);
   assert.equal(headers.apikey, "sb_secret_test-key");
   assert.equal("authorization" in headers, false);
 });
@@ -148,12 +152,13 @@ test("creates a match atomically with its playing room state", async () => {
     players: [{ playerId: action.playerId, displayName: "Player", seat: 0,
       ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null }],
   };
-  const matchId = await persistence.startMatchRecord(room, 1);
+  const matchId = await persistence.startMatchRecord(room, 1, "host-1");
   assert.equal(matchId, "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a");
   assert.match(request.url, /start_match_record_atomic$/);
   assert.equal(request.body.p_status, undefined);
   assert.equal(request.body.p_state_version, 2);
   assert.equal(request.body.p_engine_state_version, 1);
+  assert.equal(request.body.p_lease_owner, "host-1");
 });
 
 test("finishes a match and persists player standings through the atomic lifecycle RPC", async () => {
@@ -171,10 +176,14 @@ test("finishes a match and persists player standings through the atomic lifecycl
     matchId: "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a",
     room: { status: "finished", stateVersion: 5, finishedAt: 1760000000000 },
     standings,
+    leaseOwner: "host-1",
+    leaseGeneration: 3,
   });
   assert.match(request.url, /finish_match_record_atomic$/);
   assert.equal(request.body.p_state_version, 5);
   assert.deepEqual(request.body.p_standings, standings);
+  assert.equal(request.body.p_lease_owner, "host-1");
+  assert.equal(request.body.p_lease_generation, 3);
 });
 
 
@@ -208,10 +217,10 @@ test("aborts unrecoverable matches through the server-only lifecycle RPC", async
       return response(200, { ok: true, match_id: "match-1" });
     },
   });
-  const result = await persistence.abortMatchRecovery("match-1", "unresolved-player-prompt");
+  const result = await persistence.abortMatchRecovery("match-1", "unresolved-player-prompt", "host-1", 4);
   assert.deepEqual(result, { ok: true, match_id: "match-1" });
   assert.match(request.url, /abort_unrecoverable_match$/);
-  assert.deepEqual(request.body, { p_match_id: "match-1", p_reason: "unresolved-player-prompt" });
+  assert.deepEqual(request.body, { p_match_id: "match-1", p_reason: "unresolved-player-prompt", p_lease_owner: "host-1", p_lease_generation: 4 });
   assert.equal(request.headers.apikey, "sb_secret_test");
   assert.equal("authorization" in request.headers, false);
 });
@@ -239,5 +248,31 @@ test("upserts authenticated player profiles with server-only credentials", async
   assert.deepEqual(JSON.parse(request.init.body), {
     user_id: "8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",
     display_name: "Magical Athlete Player W",
+  });
+});
+
+
+test("acquires, renews, and releases fenced match leases", async () => {
+  const calls = [];
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_test",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      if (url.endsWith("/acquire_match_lease")) {
+        return response(200, { ok: true, leaseGeneration: 7 });
+      }
+      return response(200, true);
+    },
+  });
+  const acquired = await persistence.acquireMatchLease("match-1", "host-1", 30);
+  assert.deepEqual(acquired, { ok: true, leaseGeneration: 7 });
+  assert.equal(await persistence.renewMatchLease("match-1", "host-1", 7, 30), true);
+  assert.equal(await persistence.releaseMatchLease("match-1", "host-1", 7), true);
+  assert.deepEqual(calls.map(call => call.url.split("/").at(-1)), [
+    "acquire_match_lease", "renew_match_lease", "release_match_lease",
+  ]);
+  assert.deepEqual(calls[1].body, {
+    p_match_id: "match-1", p_lease_owner: "host-1", p_lease_generation: 7, p_ttl_seconds: 30,
   });
 });
