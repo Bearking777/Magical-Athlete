@@ -28,6 +28,7 @@ export function createWebSocketGateway({
   authenticateAccessToken,
   coordinatorOptions = {},
   allowedOrigins = null,
+  path = "/multiplayer",
   maxMessagesPerWindow = 60,
   rateLimitWindowMs = 10000,
   rateLimitClock = () => Date.now(),
@@ -37,6 +38,9 @@ export function createWebSocketGateway({
   if (typeof WebSocketServer !== "function") throw new TypeError("WebSocketServer constructor is required.");
   if (typeof authenticateAccessToken !== "function") {
     throw new TypeError("authenticateAccessToken must verify access tokens server-side.");
+  }
+  if (typeof path !== "string" || !path.startsWith("/") || path.includes("?") || path.includes("#")) {
+    throw new TypeError("path must be an absolute WebSocket pathname without a query or fragment.");
   }
   if (allowedOrigins !== null &&
       (!Array.isArray(allowedOrigins) || allowedOrigins.some(origin => typeof origin !== "string" || !origin.trim()))) {
@@ -357,6 +361,7 @@ export function createWebSocketGateway({
 
   const socketOptions = {
     server,
+    path,
     maxPayload: MAX_CLIENT_MESSAGE_BYTES,
     perMessageDeflate: false,
   };
