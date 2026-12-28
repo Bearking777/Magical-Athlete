@@ -73,13 +73,13 @@ test("overrides spoofed action player IDs with authenticated socket identity", a
     actionId: "spoofed", type: prompt.type, playerId: prompt.playerId,
     turnId: prompt.turnId, value: prompt.allowedChoices[0],
   });
-  const rejected = coordinator.submitAction({
+  const rejected = await coordinator.submitAction({
     roomId, authenticatedPlayerId: otherPlayerId, action: forgedForWrongSocket,
   });
   assert.equal(rejected.code, "NOT_ACTIVE_PLAYER");
 
   const action = { ...forgedForWrongSocket, actionId: "trusted", playerId: "attacker" };
-  const accepted = coordinator.submitAction({
+  const accepted = await coordinator.submitAction({
     roomId, authenticatedPlayerId: prompt.playerId, action,
   });
   assert.equal(accepted.ok, true);
