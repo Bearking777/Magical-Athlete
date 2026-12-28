@@ -40,7 +40,6 @@ test("builds a fail-closed host with exact origin and WebSocket path restriction
   );
   assert.equal(result.ok, true);
   await app.close();
-  assert.deepEqual(leaseCalls, ["acquire", "release"]);
 });
 
 test("refuses to start when the auth adapter has no verifier", async () => {
@@ -89,6 +88,7 @@ test("does not return a persistent server until startup recovery has completed",
   assert.equal(recoveryLoaded, true);
   assert.deepEqual(app.recovery, { loaded: 0, aborted: 0, skipped: 0 });
   await app.close();
+  assert.deepEqual(leaseCalls, ["acquire", "release"]);
 });
 
 test("fails server startup when durable recovery state cannot be loaded", async () => {
