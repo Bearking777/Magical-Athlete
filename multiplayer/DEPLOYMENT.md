@@ -1,62 +1,15 @@
 # Multiplayer gateway deployment
 
-The multiplayer code now includes an authenticated WebSocket gateway, but the
-repository does not include an identity provider, database, or hosted server.
-The gateway is designed to be mounted into a Node.js HTTP server and supplied
-with the application's own access-token verifier.
+The multiplayer code includes an authenticated WebSocket gateway and a runnable
+Node.js host. Supabase Auth can verify player access tokens; durable database
+persistence is the next integration layer and is not enabled by this host yet.
 
 ## Runtime
 
 - Node.js 20 or newer.
 - A TLS-terminated HTTP server (HTTPS/WSS in production).
 - The `ws` package for WebSocket transport.
-- An authentication provider that verifies access tokens and returns a stable
-  user ID. Never decode a token without verifying its signature and claims.
-
-Install the transport dependency in the server deployment:
-
-```sh
-npm install ws
-```
-
-## Minimal host
-
-```js
-import { createServer } from "node:http";
-import { WebSocketServer } from "ws";
-import { createWebSocketGateway } from "./websocket-gateway.mjs";
-
-const server = createServer();
-
-const gateway = createWebSocketGateway({
-  server,
-  WebSocketServer,
-  allowedOrigins: ["https://your-game-domain.example"],
-  authenticateAccessToken: async accessToken => {
-    // Replace with your identity provider's token-verification SDK.
-    // Return { id, displayName } only after successful verification.
-    return authProvider.verifyAccessToken(accessToken);
-  },
-  onGatewayError: ({ error, operation, roomId }) => {
-    logger.error({ error, operation, roomId }, "Magical Athlete gateway error");
-  },
-});
-
-server.listen(process.env.PORT ?? 3000);
-
-// On shutdown, stop accepting sockets and close active connections.
-process.on("SIGTERM", () => {
-  gateway.close(() => server.close());
-});
-```
-
-The example intentionally leaves `authProvider` and `logger` to the host
-application. Do not accept a player ID supplied in a message as an identity;
-the gateway derives it from the verified access token. The gateway enforces a
-16 KiB WebSocket payload limit, disables per-message compression, supports an
-optional origin allowlist, and applies a per-socket message rate limit. Set
-`allowedOrigins` to the exact production browser origins; do not leave it
-unset for a public deployment.
+- A Supabase project with Auth enabled for the built-in authentication adapter.
 
 ## Configure the game shell
 
@@ -66,41 +19,33 @@ configuration (for example, from its own bootstrap script):
 ```js
 window.MAGICAL_ATHLETE_MULTIPLAYER = {
   url: "wss://your-game-domain.example/multiplayer",
-  getAccessToken: async () => identityProvider.getAccessToken(),
+  getAccessToken: async () => supabase.auth.getSession()
+    .then(({ data }) => data.session?.access_token ?? null),
 };
 ```
 
-`getAccessToken()` must return a short-lived access token from the signed-in
-identity provider. The game only displays its Online Multiplayer entry point
-when both values are present and the URL uses WSS. Never put a service-role key,
-private signing secret, or database credential in this browser configuration.
-If this object is absent, the multiplayer entry point remains hidden and the
-existing offline single-player flow is unaffected.
+The browser receives only the Supabase publishable key and a user's short-lived
+access token. Never put a Supabase secret/service-role key, private signing
+secret, or database credential in browser code. If this object is absent, the
+existing offline single-player flow remains independent.
 
 ## Client message flow
 
 1. Connect to the server over WSS.
-2. Send `auth` with the provider-issued access token.
-3. Create a room with `room.create`, or join using `room.join` and the six
-   character room code.
+2. Send `auth` with the Supabase Auth access token.
+3. Create a room with `room.create`, or join using the six-character room code.
 4. Each player sends `room.ready`; the host sends `room.start`.
 5. Respond to private `match.prompt` messages with `match.action`.
-6. Apply `match.event` messages for live presentation. Use `match.resync`
-   after reconnect to receive the latest authorized snapshot and pending prompt.
+6. Apply `match.event` messages. Use `match.resync` after reconnect to receive
+   the latest authorized snapshot and pending prompt.
 
 All client envelopes use wire protocol version 1. The gateway rejects commands
 before authentication, overwrites client-supplied player IDs with the verified
 socket identity, and sends private prompts only to their intended player.
 
-## Runnable single-process host
+## Runnable host
 
-A runnable Node host is now included in `server.mjs`. It exposes
-`GET /healthz`, mounts the WebSocket gateway only at `/multiplayer`, requires
-an explicit origin allowlist, and loads a trusted server-side auth adapter.
-The host fails closed when required configuration or the token verifier is
-missing.
-
-Install the server dependency and run the tests:
+Install and test:
 
 ```sh
 cd multiplayer
@@ -108,63 +53,74 @@ npm install
 npm test
 ```
 
-Create a server-only auth adapter outside the public web root. It must verify
-the identity provider's token signature, issuer, audience, expiry, and other
-required claims; it must not merely decode the token. Export
-`verifyAccessToken(token)` and return `{ id, displayName }` for a valid
-identity, or throw/return null for an invalid token.
+The host exposes `GET /healthz`, mounts the WebSocket gateway at
+`/multiplayer`, requires an explicit browser-origin allowlist, and loads the
+trusted auth adapter named by `MAGICAL_ATHLETE_AUTH_MODULE`.
 
-Configure the process environment (see `.env.example`; the host does not
-load dotenv files automatically):
+The repository includes `supabase-auth-adapter.mjs`. It verifies a token by
+calling the Supabase Auth `/auth/v1/user` endpoint over HTTPS with the
+server-side publishable key and the presented bearer token. The Auth service
+validates the token and returns the stable user ID. The adapter does not decode
+JWTs itself and fails closed for rejected or malformed identities. A cosmetic
+display name may come from user-editable metadata; it is never used for
+authorization.
 
-- `MAGICAL_ATHLETE_AUTH_MODULE`: absolute `file://` URL to the trusted adapter,
-  or an installed Node package specifier.
-- `MAGICAL_ATHLETE_ALLOWED_ORIGINS`: comma-separated exact origins. Production
-  accepts HTTPS origins only; HTTP is accepted only for localhost development.
+Configure the process environment (see `.env.example`; the host does not load
+dotenv files automatically):
+
+- `MAGICAL_ATHLETE_AUTH_MODULE=./supabase-auth-adapter.mjs`
+- `SUPABASE_URL`: the project URL, e.g. `https://your-project-ref.supabase.co`.
+- `SUPABASE_PUBLISHABLE_KEY`: a publishable key, kept server-side for this
+  adapter. A legacy anon key also works if that is what the project provides.
+- `MAGICAL_ATHLETE_ALLOWED_ORIGINS`: comma-separated exact browser origins.
+  Production accepts HTTPS origins only; HTTP is accepted only for localhost.
 - `PORT`: optional HTTP listen port (defaults to 3000).
-- `MAGICAL_ATHLETE_MAX_MESSAGES` and
-  `MAGICAL_ATHLETE_RATE_WINDOW_MS`: optional per-socket rate-limit settings.
+- `MAGICAL_ATHLETE_MAX_MESSAGES` and `MAGICAL_ATHLETE_RATE_WINDOW_MS`:
+  optional per-socket rate-limit settings.
 
-Start it with:
+Example local start:
 
 ```sh
-MAGICAL_ATHLETE_AUTH_MODULE=file:///opt/app/auth-adapter.mjs \
-MAGICAL_ATHLETE_ALLOWED_ORIGINS=https://your-game-domain.example \
-NODE_ENV=production npm start
+MAGICAL_ATHLETE_AUTH_MODULE=./supabase-auth-adapter.mjs \
+SUPABASE_URL=https://your-project-ref.supabase.co \
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_replace_me \
+MAGICAL_ATHLETE_ALLOWED_ORIGINS=http://localhost:5173 \
+npm start
 ```
 
-Terminate with SIGTERM or SIGINT for graceful socket shutdown. The host reports
-`/healthz` for process health and emits structured startup/error logs. Place it
-behind a TLS-terminating reverse proxy and expose the matching
-`wss://your-game-domain.example/multiplayer` URL to the browser.
+For production, use a secret manager or host environment configuration, set
+`NODE_ENV=production`, provide HTTPS origins, and place the host behind a
+TLS-terminating reverse proxy. The browser connects to
+`wss://your-game-domain.example/multiplayer`. Terminate with SIGTERM or SIGINT
+for graceful socket shutdown.
 
-**Important:** this is an executable single-process host, not yet a public
-production release. Room/match state and reconnect reservations are still
-in-memory. Do not run multiple replicas or promise recovery after a process
-restart until durable storage, atomic action persistence, and recovery are
-implemented. The original offline single-player mode remains independent.
+## Persistence status and next milestone
 
-## Production requirements before public launch
+The room coordinator and match engine still keep room state, active engine
+state, reconnect reservations, and duplicate-action history in memory. Supabase
+Auth is now supported, but PostgreSQL persistence is not yet wired in. Do not
+run multiple server replicas or promise recovery after a process restart.
 
-The current coordinator and gateway run in one process and keep room state,
-match state, reconnect routing, and duplicate-action history in memory. Before
-launching publicly, add:
+The durable-storage implementation must preserve, server-side:
 
-- Durable server-only room and match snapshots, including the seeded RNG state
-  and pending prompt metadata. Never send RNG seed/state fields to clients; the
-  gateway broadcasts sanitized public snapshots.
-- Atomic persistence of action IDs and state transitions (for idempotent retry).
-- A durable reconnect credential or identity-provider session policy.
-- A shared store / single-room worker strategy if more than one server process
-  will accept connections.
-- Durable room/match recovery after process restart, structured monitoring,
-  and graceful shutdown of active matches. Origin checks and basic per-socket
-  rate limiting are available in the gateway; production deployment must
-  configure the origin allowlist and tune limits for expected traffic.
-- Mount `lobby-view.mjs` in the game shell and provide a configured `createMultiplayerClient()` plus `createMultiplayerLobbyController()` instance. The view covers connect, create/join, ready/start, prompts, and final standings; the host still owns the entry point and styling.
-- Add event replay / richer match presentation that maps authoritative events and snapshots into the existing PixiJS board.
+- Room ownership, membership, seat assignment, ready state, and lifecycle.
+- The complete authoritative engine snapshot, including deterministic RNG
+  state and pending prompt metadata. Never send RNG state or private prompt
+  data to other players.
+- Ordered match events and action IDs, committed atomically with the resulting
+  snapshot so retries cannot apply an action twice.
+- Reconnect reservations and match completion/standings.
 
+The intended database access model is server-only for multiplayer internals.
+Enable RLS on exposed tables and grant no direct access to `anon` or
+`authenticated`; clients must not be able to read or mutate room snapshots,
+RNG state, private prompts, or action receipts. The game server will perform
+authorized persistence operations with a server-only Supabase secret key or
+a restricted server-side database role. Never expose that credential to the
+browser or commit it to Git.
 
-Do not deploy the in-memory gateway as a multi-instance service or claim that
-reconnect survives a server restart. The browser's single-player path remains
-available independently of this server setup.
+Before public launch, also implement durable recovery and shared coordination
+(or a single-room worker strategy), connect the lobby controller to the existing
+game shell, map authoritative events into the PixiJS board, and complete
+multi-device reconnect/recovery tests. The offline single-player path remains
+available independently.
