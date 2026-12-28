@@ -137,8 +137,11 @@ configured. The live coordinator still keeps the active engine and room
 objects in memory while a host process is running. Reconnect reservations
 are stored in room state, but are not rehydrated after a process restart.
 The engine does not yet expose a validated full-match restoration lifecycle
-for RNG, pending broker input, timers, and action history; saved snapshots
-alone do not make crash recovery safe.
+for RNG, pending broker input, timers, and action history. The input broker and
+action gate now support versioned export/restoration of accepted-action history
+and the next prompt number, but that history is not yet included in the durable
+match checkpoint or connected to a resumable engine lifecycle. A saved board
+snapshot and restored action receipts alone do not make crash recovery safe.
 
 Before public launch, the next backend milestones are:
 
