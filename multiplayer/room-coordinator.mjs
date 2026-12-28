@@ -434,13 +434,16 @@ export function createRoomCoordinator({
       }
       let reason = null;
       if (record.status !== "running") reason = "match-not-running";
-      else if (record.historyComplete !== true) reason = "action-history-incomplete";
+      else if (record.historyComplete !== true || !record.actionHistory ||
+          record.actionHistory.version !== 1 || !Array.isArray(record.actionHistory.actions) ||
+          !Number.isSafeInteger(record.actionHistory.nextPromptNumber) || record.actionHistory.nextPromptNumber < 1) reason = "action-history-incomplete";
+      else if (!record.engineSnapshot || typeof record.engineSnapshot !== "object" || Array.isArray(record.engineSnapshot)) reason = "missing-engine-snapshot";
       else if (record.pendingPrompt !== null) reason = "unresolved-player-prompt";
       else if (!Number.isSafeInteger(record.sequence) || record.sequence < 1) reason = "invalid-action-sequence";
       else if (!record.room || record.room.status !== "playing") reason = "invalid-room-state";
 
       let room = null;
-      let match = null;
+      let registered = false;
       if (!reason) {
         try {
           room = restoreRoomState(record.room);
@@ -458,16 +461,16 @@ export function createRoomCoordinator({
             recoverySnapshot: record.engineSnapshot,
             actionHistory: record.actionHistory,
           });
-          match = instance.match;
           rooms.set(room.roomId, room);
           roomIdsByCode.set(room.code, room.roomId);
-          matches.set(room.roomId, match);
+          matches.set(room.roomId, instance.match);
+          registered = true;
           emitRoom(room);
-          observeMatchCompletion(room.roomId, match, matchId);
+          observeMatchCompletion(room.roomId, instance.match, matchId);
           result.loaded++;
         } catch (error) {
           reason = error instanceof Error ? error.message : "invalid-recovery-state";
-          if (room) {
+          if (room && registered) {
             rooms.delete(room.roomId);
             roomIdsByCode.delete(room.code);
             matches.delete(room.roomId);
