@@ -156,8 +156,10 @@ the existing automatic fallback behavior.
 
 Before public launch, the next backend milestones are:
 
-- Add multi-process coordination and fencing/leases before running more than
-  one server instance. The current host is intentionally single-process.
+- Add cross-host room routing/affinity and shared room-command coordination.
+  Per-match leases and fencing generations now prevent two hosts from mutating
+  the same match, but the host remains intentionally single-process until room
+  ownership and client routing are coordinated across instances.
 - Add player profiles, statistics, and leaderboard reads with Row Level
   Security. Match results must be written only by the trusted game server.
 - Mount `lobby-view.mjs` in the game shell and provide configured
