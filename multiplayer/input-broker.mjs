@@ -119,6 +119,10 @@ export function createInputBroker({ onPrompt = () => {}, firstTurnNumber = 1 } =
     cancelPending,
     close,
     getPendingPrompt: () => pending?.prompt ?? null,
+    // Historical receipts may be checkpointed with the engine snapshot. This
+    // restores duplicate protection only; it does not recreate an engine wait.
+    getActionHistory: () => gate.snapshot(),
+    restoreActionHistory: state => gate.restore(state),
     get isClosed() { return closed; },
   });
 }
