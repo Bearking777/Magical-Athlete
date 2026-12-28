@@ -277,3 +277,29 @@ test("acquires, renews, and releases fenced match leases", async () => {
     p_match_id: "match-1", p_lease_owner: "host-1", p_lease_generation: 7, p_ttl_seconds: 30,
   });
 });
+
+
+test("acquires, renews, and releases the singleton host lease", async () => {
+  const calls = [];
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_test",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      if (url.endsWith("/acquire_host_lease")) {
+        return response(200, { ok: true, leaseGeneration: 12 });
+      }
+      return response(200, true);
+    },
+  });
+  const acquired = await persistence.acquireHostLease("host-instance-1", 30);
+  assert.deepEqual(acquired, { ok: true, leaseGeneration: 12 });
+  assert.equal(await persistence.renewHostLease("host-instance-1", 12, 30), true);
+  assert.equal(await persistence.releaseHostLease("host-instance-1", 12), true);
+  assert.deepEqual(calls.map(call => call.url.split("/").at(-1)), [
+    "acquire_host_lease", "renew_host_lease", "release_host_lease",
+  ]);
+  assert.deepEqual(calls[1].body, {
+    p_lease_owner: "host-instance-1", p_lease_generation: 12, p_ttl_seconds: 30,
+  });
+});
