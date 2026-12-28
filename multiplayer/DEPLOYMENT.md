@@ -181,8 +181,9 @@ opaque 1–128 character action IDs rather than requiring UUID-shaped IDs.
 
 It also maintains an authenticated aggregate leaderboard table. A trusted
 server-side trigger updates aggregate entries atomically when match results are
-committed; the public table contains display names and totals only, never user
-IDs. The signed-in player can read only their own raw result rows through RLS
+committed; the gateway creates/updates a profile row when a player authenticates,
+so completed matches can appear on the board. The public table contains display
+names and totals only, never user IDs. The signed-in player can read only their own raw result rows through RLS
 and aggregate statistics through the invoker-rights stats RPC. Leaderboard
 reads are limited by the client to 100 entries and tied records share ranks.
 
