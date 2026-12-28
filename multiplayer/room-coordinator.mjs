@@ -629,6 +629,12 @@ export function createRoomCoordinator({
     return clone(requireRoom(roomId));
   }
 
+  async function ensurePlayerProfile(playerId, displayName) {
+    if (!persistence || typeof persistence.upsertPlayerProfile !== "function") return false;
+    await persistence.upsertPlayerProfile(playerId, displayName);
+    return true;
+  }
+
   function getRoomIdForPlayer(playerId) {
     for (const room of rooms.values()) {
       if (room.status !== "closed" && room.status !== "finished" &&
@@ -668,6 +674,7 @@ export function createRoomCoordinator({
     getRoom,
     getRoomByCode,
     getRoomIdForPlayer,
+    ensurePlayerProfile,
     getMatchView,
     getMatchCompletion,
     closeMatch,
