@@ -133,45 +133,39 @@ The runnable host, Supabase Auth adapter, and live persistence integration
 are implemented, but the system is not yet a public production release. Room
 states, match snapshots, ordered events, pending prompts, accepted action
 receipts, and match results are written to Supabase when persistence is
-configured. The live coordinator still keeps the active engine and room
-objects in memory while a host process is running. Reconnect reservations
-are stored in room state, but are not rehydrated after a process restart.
-The engine persists a cup-level scheduler phase and turn cursor in private
-checkpoints. Accepted action receipts now retain their canonical action payload,
-and a service-role-only RPC can load active room state, the latest engine
-snapshot, pending prompt, sequence, and ordered action history. The authoritative
-match can be constructed from a validated engine snapshot and action-history
-snapshot, and it resumes from safe points
-such as draft-complete, race-selection (only when no prompt is pending),
-race-ready, between-turns, race-advancing, and race-complete. A deterministic
-restart test interrupts a bot-only cup after a committed turn checkpoint and
-verifies that the resumed standings match an uninterrupted run. This is a
-recovery primitive, not yet automatic server-start recovery: pending private
-prompts are deliberately rejected, legacy receipts without action payloads are
-not history-complete, draft-internal checkpoints are not resumable, timers are
-not reconstructed, and room/match lifecycle hydration is not yet connected. A saved board snapshot and restored action receipts alone
-do not make crash recovery safe.
+configured. The live coordinator keeps active engine and room objects in memory while a
+host process is running, then rehydrates validated active room and match
+objects before the WebSocket host accepts connections. Accepted action receipts
+retain canonical payloads, and a service-role-only RPC loads active room state,
+the latest engine snapshot, pending prompt, sequence, and ordered action
+history. The authoritative match resumes from validated safe points such as
+draft-complete, race-selection, race-ready, between-turns, race-advancing, and
+race-complete. Reconnect reservations are restored from persisted room state,
+and authenticated players can rediscover their active room after a process
+restart.
+
+Startup recovery is enabled, but deliberately conservative. Matches with
+unresolved private prompts, incomplete legacy action receipts, missing or
+invalid snapshots, or unsupported execution phases are atomically marked
+aborted rather than guessed forward. Runtime match failures are also marked
+aborted when the database is reachable. Pending prompt reconstruction and
+in-flight turn reconstruction are not attempted; only validated scheduler
+boundaries resume. Reconnect deadlines remain stored as absolute timestamps,
+so a subsequent prompt for an expired disconnected player immediately receives
+the existing automatic fallback behavior.
 
 Before public launch, the next backend milestones are:
 
-- Complete deterministic engine restoration across cup phases, including draft
-  sub-step cursors, private RNG state, pending prompt/broker state, timers, and
-  action history. Resume only from validated safe scheduler boundaries. Private
-  state must never be broadcast to clients. Current recovery rejects any
-  checkpoint with an unresolved private prompt.
-- Restore active rooms and matches on server startup, including reconnect
-  reservations, or explicitly mark unrecoverable matches as aborted.
+- Add multi-process coordination and fencing/leases before running more than
+  one server instance. The current host is intentionally single-process.
 - Add player profiles, statistics, and leaderboard reads with Row Level
   Security. Match results must be written only by the trusted game server.
-- Add multi-process coordination before running more than one server instance.
 - Mount `lobby-view.mjs` in the game shell and provide configured
   `createMultiplayerClient()` and `createMultiplayerLobbyController()`
   instances; connect authoritative snapshots/events to the PixiJS board.
 - Configure monitoring, backups, rate limits, TLS, and production origin
   allowlists, then test on multiple real devices.
 
-Do not run multiple replicas or claim restart recovery until the persistence,
-atomicity, and restoration requirements above have been implemented and tested.
 The offline single-player path remains independent of this server setup.
 
 
