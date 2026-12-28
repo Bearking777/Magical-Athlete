@@ -417,3 +417,27 @@ test("reattaches an authenticated player to a recovered room after host restart"
   gateway.coordinator.closeMatch(room.roomId, "test cleanup");
   gateway.close();
 });
+
+
+test("creates the player profile before confirming authentication", async () => {
+  const profiles = [];
+  const persistence = {
+    persistRoomState: async () => ({ ok: true }),
+    startMatchRecord: async () => "match",
+    setMatchPendingPrompt: async () => true,
+    commitMatchCheckpoint: async () => ({ ok: true, sequence: 1 }),
+    finishMatchRecord: async () => ({ ok: true }),
+    upsertPlayerProfile: async (playerId, displayName) => {
+      profiles.push({ playerId, displayName });
+      return true;
+    },
+  };
+  const gateway = makeGateway({ persistence });
+  const socket = gateway.webSocketServer.connect();
+  authenticate(socket, "alice");
+  await waitFor(() => socket.latest(SERVER_MESSAGE_TYPES.AUTH_OK),
+    "Authentication acknowledgement was not sent.");
+  assert.deepEqual(profiles, [{ playerId: "alice", displayName: "ALICE" }]);
+  socket.close();
+  gateway.close();
+});
