@@ -76,7 +76,20 @@ export type Database = {
     }
     Functions: {
       abort_unrecoverable_match: {
-        Args: { p_match_id: string; p_reason: string }
+        Args: {
+          p_lease_generation: number
+          p_lease_owner: string
+          p_match_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      acquire_match_lease: {
+        Args: {
+          p_lease_owner: string
+          p_match_id: string
+          p_ttl_seconds?: number
+        }
         Returns: Json
       }
       commit_match_checkpoint: {
@@ -89,6 +102,8 @@ export type Database = {
           p_event_data: Json
           p_event_type: string
           p_expected_sequence: number
+          p_lease_generation?: number
+          p_lease_owner?: string
           p_match_id: string
           p_pending_prompt?: Json
           p_request_hash?: string
@@ -101,6 +116,8 @@ export type Database = {
       }
       finish_match_record_atomic: {
         Args: {
+          p_lease_generation: number
+          p_lease_owner: string
           p_match_id: string
           p_room_state: Json
           p_standings: Json
@@ -133,14 +150,37 @@ export type Database = {
         }
         Returns: Json
       }
+      release_match_lease: {
+        Args: {
+          p_lease_generation: number
+          p_lease_owner: string
+          p_match_id: string
+        }
+        Returns: boolean
+      }
+      renew_match_lease: {
+        Args: {
+          p_lease_generation: number
+          p_lease_owner: string
+          p_match_id: string
+          p_ttl_seconds?: number
+        }
+        Returns: boolean
+      }
       set_match_pending_prompt: {
-        Args: { p_match_id: string; p_pending_prompt: Json }
+        Args: {
+          p_lease_generation: number
+          p_lease_owner: string
+          p_match_id: string
+          p_pending_prompt: Json
+        }
         Returns: boolean
       }
       start_match_record_atomic: {
         Args: {
           p_engine_state_version?: number
           p_host_user_id: string
+          p_lease_owner?: string
           p_members: Json
           p_room_code: string
           p_room_id: string
