@@ -62,6 +62,7 @@ test("does not return a persistent server until startup recovery has completed",
     ...env,
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_SECRET_KEY: "sb_secret_test",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
   };
   const app = await createMagicalAthleteServer({
     env: persistentEnv,
@@ -96,6 +97,7 @@ test("fails server startup when durable recovery state cannot be loaded", async 
     ...env,
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_SECRET_KEY: "sb_secret_test",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
   };
   await assert.rejects(createMagicalAthleteServer({
     env: persistentEnv,
@@ -120,6 +122,7 @@ test("refuses to start a second host while another process owns an active match"
     ...env,
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_SECRET_KEY: "sb_secret_test",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
   };
   await assert.rejects(createMagicalAthleteServer({
     env: persistentEnv,
@@ -148,6 +151,7 @@ test("refuses to start when the singleton host lease is already held", async () 
     ...env,
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_SECRET_KEY: "sb_secret_test",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
   };
   await assert.rejects(createMagicalAthleteServer({
     env: persistentEnv,
