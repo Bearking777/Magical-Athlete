@@ -78,6 +78,18 @@ export function createRoomCoordinator({
   const matches = new Map();
   const fallbackTimers = new Map();
   const pendingActions = new Map();
+  const roomCommandQueues = new Map();
+
+  function enqueueRoomCommand(roomId, operation) {
+    const previous = roomCommandQueues.get(roomId) ?? Promise.resolve();
+    const current = previous.then(operation, operation);
+    const tail = current.catch(() => {});
+    roomCommandQueues.set(roomId, tail);
+    void tail.then(() => {
+      if (roomCommandQueues.get(roomId) === tail) roomCommandQueues.delete(roomId);
+    });
+    return current;
+  }
 
   if (persistence !== null && (!persistence ||
       typeof persistence.persistRoomState !== "function" ||
@@ -222,7 +234,7 @@ export function createRoomCoordinator({
     return clone(room);
   }
 
-  async function joinRoom({ code, authenticatedPlayerId, displayName }) {
+  async function joinRoomNow({ code, authenticatedPlayerId, displayName }) {
     const roomId = roomIdsByCode.get(typeof code === "string" ? code.trim().toUpperCase() : "");
     if (!roomId) throw new Error("Room code was not found.");
     const room = requireRoom(roomId);
@@ -237,7 +249,7 @@ export function createRoomCoordinator({
     return clone(next);
   }
 
-  async function setReady({ roomId, authenticatedPlayerId, ready }) {
+  async function setReadyNow({ roomId, authenticatedPlayerId, ready }) {
     const room = requireRoom(roomId);
     const next = setPlayerReadyState(room, {
       playerId: authenticatedPlayerId,
@@ -250,7 +262,7 @@ export function createRoomCoordinator({
     return clone(next);
   }
 
-  async function startRoom({ roomId, authenticatedPlayerId }) {
+  async function startRoomNow({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
     const next = startRoomState(room, {
       playerId: authenticatedPlayerId,
@@ -409,7 +421,7 @@ export function createRoomCoordinator({
     return submitActionInternal(args);
   }
 
-  async function disconnect({ roomId, authenticatedPlayerId, reconnectWindowMs }) {
+  async function disconnectNow({ roomId, authenticatedPlayerId, reconnectWindowMs }) {
     const room = requireRoom(roomId);
     requireMember(room, authenticatedPlayerId);
     const next = disconnectPlayerState(room, {
@@ -428,7 +440,7 @@ export function createRoomCoordinator({
     return clone(next);
   }
 
-  async function reconnect({ roomId, authenticatedPlayerId }) {
+  async function reconnectNow({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
     const next = reconnectPlayerState(room, {
       playerId: authenticatedPlayerId,
@@ -442,7 +454,7 @@ export function createRoomCoordinator({
     return getMatchView({ roomId, authenticatedPlayerId });
   }
 
-  async function leave({ roomId, authenticatedPlayerId }) {
+  async function leaveNow({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
     requireMember(room, authenticatedPlayerId);
     if (room.status === "waiting") {
@@ -456,7 +468,37 @@ export function createRoomCoordinator({
       emitRoom(next);
       return clone(next);
     }
-    return disconnect({ roomId, authenticatedPlayerId });
+    return disconnectNow({ roomId, authenticatedPlayerId });
+  }
+
+  function joinRoom(args) {
+    const roomId = roomIdsByCode.get(typeof args?.code === "string" ? args.code.trim().toUpperCase() : "");
+    if (!roomId) return Promise.reject(new Error("Room code was not found."));
+    return enqueueRoomCommand(roomId, () => joinRoomNow(args));
+  }
+
+  function setReady(args) {
+    return enqueueRoomCommand(args?.roomId, () => setReadyNow(args));
+  }
+
+  function startRoom(args) {
+    return enqueueRoomCommand(args?.roomId, () => startRoomNow(args));
+  }
+
+  function submitAction(args) {
+    return enqueueRoomCommand(args?.roomId, () => submitActionInternal(args));
+  }
+
+  function disconnect(args) {
+    return enqueueRoomCommand(args?.roomId, () => disconnectNow(args));
+  }
+
+  function reconnect(args) {
+    return enqueueRoomCommand(args?.roomId, () => reconnectNow(args));
+  }
+
+  function leave(args) {
+    return enqueueRoomCommand(args?.roomId, () => leaveNow(args));
   }
 
   function getMatchView({ roomId, authenticatedPlayerId }) {
