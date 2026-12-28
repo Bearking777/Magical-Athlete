@@ -7,7 +7,7 @@ const RPC = Object.freeze({
   checkpoint: "commit_match_checkpoint",
   startMatch: "start_match_record_atomic",
   finishMatch: "finish_match_record_atomic",
-  recoverable: "load_recoverable_matches",
+  recoverable: "load_recoverable_matches",\n  abortRecovery: "abort_unrecoverable_match",
 });
 
 function required(value, name) {
