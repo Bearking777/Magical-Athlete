@@ -68,7 +68,7 @@ require an account, network connection, or multiplayer configuration.
 - [x] Add a singleton host lease plus per-match ownership leases, heartbeat
   renewal, and database fencing generations to every match mutation.
 - [ ] Add cross-host room routing/affinity and shared room-command coordination.
-  The service remains single-process until this is implemented.
+  The service remains single-process until cross-host room routing and shared room-command coordination are implemented.
 
 ### 3. Reliability, identity, and player data
 
@@ -153,7 +153,7 @@ the draft pull request remains unmerged.
 ## Verification
 
 GitHub Actions currently runs the full `multiplayer/*.test.mjs` suite on
-pushes. The latest verified run completed with **190 tests passing and zero
+pushes. The latest verified run completed with **196 tests passing and zero
 failures**. Database migrations are applied to the connected Supabase project;
 security, performance, and health checks report no issues.
 
