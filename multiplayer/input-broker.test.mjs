@@ -139,3 +139,25 @@ test("rejects a pending engine input when asynchronous prompt persistence fails"
   await assert.rejects(pending, /prompt storage unavailable/);
   assert.equal(broker.getPendingPrompt(), null);
 });
+
+
+test("exports and restores accepted action history through the input broker", async () => {
+  const original = createInputBroker();
+  const pending = original.waitForAction({
+    type: PLAYER_ACTION_TYPES.DRAFT_PICK,
+    playerId: "p1",
+    allowedChoices: ["hare", "rocket"],
+  });
+  const prompt = original.getPendingPrompt();
+  const accepted = createPlayerAction({
+    actionId: "durable-action", type: PLAYER_ACTION_TYPES.DRAFT_PICK,
+    playerId: "p1", turnId: prompt.turnId, value: "hare",
+  });
+  assert.equal(original.submit(accepted).ok, true);
+  assert.equal(await pending, "hare");
+
+  const restored = createInputBroker();
+  assert.equal(restored.restoreActionHistory(JSON.parse(JSON.stringify(original.getActionHistory()))), 1);
+  assert.equal(restored.submit(accepted).duplicate, true);
+  assert.equal(restored.submit({ ...accepted, value: "rocket" }).code, "ACTION_ID_REUSE");
+});
