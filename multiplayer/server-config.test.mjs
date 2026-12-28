@@ -22,6 +22,10 @@ test("accepts exact HTTPS origins in production and deduplicates them", () => {
     ...base,
     NODE_ENV: "production",
     MAGICAL_ATHLETE_ALLOWED_ORIGINS: "https://game.example,https://game.example",
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
+    SUPABASE_SECRET_KEY: "sb_secret_server_only",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
   });
   assert.deepEqual(config.allowedOrigins, ["https://game.example"]);
 });
@@ -77,6 +81,7 @@ test("enables persistence only when both server-side Supabase values are present
     ...base,
     SUPABASE_URL: "https://project.supabase.co",
     SUPABASE_SECRET_KEY: "sb_secret_server_only",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
   });
   assert.equal(config.persistenceEnabled, true);
   assert.equal("SUPABASE_SECRET_KEY" in config, false);
@@ -85,9 +90,29 @@ test("enables persistence only when both server-side Supabase values are present
 
 test("rejects partial or insecure Supabase persistence configuration", () => {
   assert.throws(() => readServerConfig({
-    ...base, SUPABASE_URL: "https://project.supabase.co",
+    ...base, SUPABASE_URL: "https://project.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
   }), /must be configured together/);
   assert.throws(() => readServerConfig({
-    ...base, SUPABASE_URL: "http://project.supabase.co", SUPABASE_SECRET_KEY: "secret",
+    ...base, SUPABASE_URL: "http://project.supabase.co", SUPABASE_SECRET_KEY: "secret", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
   }), /HTTPS/);
+});
+
+
+test("requires durable Supabase persistence and a publishable key in production", () => {
+  assert.throws(() => readServerConfig({
+    ...base,
+    NODE_ENV: "production",
+    MAGICAL_ATHLETE_ALLOWED_ORIGINS: "https://game.example",
+  }), /Production mode requires durable Supabase persistence/);
+  assert.throws(() => readServerConfig({
+    ...base,
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_server_only",
+  }), /SUPABASE_PUBLISHABLE_KEY/);
+  assert.throws(() => readServerConfig({
+    ...base,
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_server_only",
+    SUPABASE_PUBLISHABLE_KEY: "sb_secret_not_publishable",
+  }), /SUPABASE_PUBLISHABLE_KEY/);
 });
