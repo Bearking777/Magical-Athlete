@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.env.*
+**/.env
+**/.env.*
+node_modules
+**/node_modules
+*.html
+*.md
+supabase
+multiplayer/*.test.mjs
