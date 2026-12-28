@@ -89,7 +89,7 @@ function validateSnapshot(snapshot) {
   const execution = snapshot.execution === undefined
     ? { phase: "idle", raceIndex: null, nextSeat: null, turnNumber: 0, activeRacerId: null }
     : snapshot.execution;
-  const validPhases = new Set(["idle","drafting","race-ready","turn-running","between-turns","race-finishing","race-complete","cup-complete"]);
+  const validPhases = new Set(["idle","drafting","cup-drafting","draft-complete","race-selection","race-picking","race-running","race-advancing","race-ready","turn-running","between-turns","race-finishing","race-complete","cup-complete"]);
   if (!execution || typeof execution !== "object" || Array.isArray(execution) ||
       !validPhases.has(execution.phase) ||
       !(execution.raceIndex === null || isInt(execution.raceIndex,0,3)) ||
@@ -217,6 +217,6 @@ export function toPublicEngineSnapshot(snapshot) {
  */
 export function isSafeExecutionCheckpoint(snapshot) {
   const clean = validateSnapshot(snapshot);
-  return ["idle", "race-ready", "between-turns", "race-complete", "cup-complete"]
+  return ["idle", "draft-complete", "race-selection", "race-picking", "race-advancing", "race-ready", "between-turns", "race-complete", "cup-complete"]
     .includes(clean.execution.phase);
 }
