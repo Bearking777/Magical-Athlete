@@ -161,3 +161,18 @@ test("exports and restores accepted action history through the input broker", as
   assert.equal(restored.submit(accepted).duplicate, true);
   assert.equal(restored.submit({ ...accepted, value: "rocket" }).code, "ACTION_ID_REUSE");
 });
+
+
+test("restores the prompt sequence alongside action history", () => {
+  const broker = createInputBroker();
+  assert.throws(() => broker.restoreActionHistory({ version: 1, actions: [], nextPromptNumber: 0 }), /recovery state is malformed/);
+  assert.equal(broker.restoreActionHistory({ version: 1, actions: [], nextPromptNumber: 9 }), 0);
+  const promptPending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.DRAFT_PICK,
+    playerId: "p1",
+    allowedChoices: ["hare"],
+  });
+  assert.equal(broker.getPendingPrompt().turnId, "prompt-9");
+  broker.cancelPending("test cleanup");
+  return assert.rejects(promptPending, /test cleanup/);
+});
