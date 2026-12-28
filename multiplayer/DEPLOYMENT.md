@@ -136,13 +136,17 @@ receipts, and match results are written to Supabase when persistence is
 configured. The live coordinator still keeps the active engine and room
 objects in memory while a host process is running. Reconnect reservations
 are stored in room state, but are not rehydrated after a process restart.
-The engine now persists a cup-level scheduler phase across drafting,
-race selection, race execution, race advancement, and cup completion. The
-turn cursor and cup scheduler are included in private engine checkpoints, and
-safe scheduler boundaries are explicitly classified. This is not yet a full
-restart lifecycle: draft-internal cursor restoration, pending broker prompt
-reconstruction, timer state, and atomic restoration of action history still
-need to be connected. A saved board snapshot and restored action receipts alone
+The engine persists a cup-level scheduler phase and turn cursor in private
+checkpoints. The authoritative match can now be constructed from a validated
+engine snapshot and action-history snapshot, and it resumes from safe points
+such as draft-complete, race-selection (only when no prompt is pending),
+race-ready, between-turns, race-advancing, and race-complete. A deterministic
+restart test interrupts a bot-only cup after a committed turn checkpoint and
+verifies that the resumed standings match an uninterrupted run. This is a
+recovery primitive, not yet automatic server-start recovery: pending private
+prompts are deliberately rejected, draft-internal checkpoints are not
+resumable, timers are not reconstructed, and room/match lifecycle hydration
+is not yet connected. A saved board snapshot and restored action receipts alone
 do not make crash recovery safe.
 
 Before public launch, the next backend milestones are:
@@ -150,7 +154,8 @@ Before public launch, the next backend milestones are:
 - Complete deterministic engine restoration across cup phases, including draft
   sub-step cursors, private RNG state, pending prompt/broker state, timers, and
   action history. Resume only from validated safe scheduler boundaries. Private
-  state must never be broadcast to clients.
+  state must never be broadcast to clients. Current recovery rejects any
+  checkpoint with an unresolved private prompt.
 - Restore active rooms and matches on server startup, including reconnect
   reservations, or explicitly mark unrecoverable matches as aborted.
 - Add player profiles, statistics, and leaderboard reads with Row Level
