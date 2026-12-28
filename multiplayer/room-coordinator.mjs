@@ -389,7 +389,11 @@ export function createRoomCoordinator({
     if (room.status !== "playing") {
       return { ok: false, code: "MATCH_NOT_RUNNING", message: "Room is not in an active match." };
     }
-    requireMember(room, authenticatedPlayerId, { connected: !allowDisconnected });
+    const member = requireMember(room, authenticatedPlayerId, { connected: !allowDisconnected });
+    if (allowDisconnected && (member.connected || member.reconnectExpiresAt === null ||
+        clock() < member.reconnectExpiresAt)) {
+      return { ok: false, code: "FALLBACK_CANCELLED", message: "The player reconnected before automatic input was committed." };
+    }
     const match = matches.get(roomId);
     if (!match) return { ok: false, code: "MATCH_NOT_FOUND", message: "Active match was not found." };
     if (!action || typeof action !== "object" || Array.isArray(action)) {
