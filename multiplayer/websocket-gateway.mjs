@@ -212,6 +212,11 @@ export function createWebSocketGateway({
       session.displayName = typeof identity.displayName === "string" && identity.displayName.trim()
         ? identity.displayName.trim().slice(0, 24)
         : "Player";
+      try {
+        await coordinator.ensurePlayerProfile(identity.id, session.displayName);
+      } catch (error) {
+        report(error, { operation: "profile-upsert", playerId: identity.id });
+      }
       sessionsByPlayer.set(identity.id, session);
       send(session, SERVER_MESSAGE_TYPES.AUTH_OK, {
         playerId: session.playerId,
