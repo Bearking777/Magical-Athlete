@@ -54,7 +54,7 @@ function copyRacers(value) {
 function copyRngSnapshot(value) {
   if (value === null) return null;
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      typeof value.algorithm !== "string" ||
+      value.algorithm !== "mulberry32-v1" ||
       !isInt(value.seed, 0, 0xffffffff) ||
       !isInt(value.state, 0, 0xffffffff)) {
     throw new TypeError("rng snapshot is malformed.");
