@@ -179,11 +179,12 @@ action ID receipts, atomic match lifecycle operations, and waiting-room host
 transfer support. The action receipt column accepts the wire protocol's
 opaque 1–128 character action IDs rather than requiring UUID-shaped IDs.
 
-It also exposes authenticated aggregate read RPCs for the player leaderboard and
-the signed-in player's own statistics. Leaderboard responses contain display
-names and aggregate totals only; raw match-result rows and user IDs remain in
-the private schema. The leaderboard is limited to 100 entries and ties share
-the same rank.
+It also maintains an authenticated aggregate leaderboard table. A trusted
+server-side trigger updates aggregate entries atomically when match results are
+committed; the public table contains display names and totals only, never user
+IDs. The signed-in player can read only their own raw result rows through RLS
+and aggregate statistics through the invoker-rights stats RPC. Leaderboard
+reads are limited by the client to 100 entries and tied records share ranks.
 
 It creates:
 - `public.player_profiles` for player-facing profile data, protected by
