@@ -124,3 +124,25 @@ Before public launch, the next backend milestones are:
 Do not run multiple replicas or claim restart recovery until the persistence,
 atomicity, and restoration requirements above have been implemented and tested.
 The offline single-player path remains independent of this server setup.
+
+
+## Supabase persistence foundation
+
+The initial database migration is stored at
+`supabase/migrations/20261228132552_initial_multiplayer_persistence.sql`
+and has been applied to the `magical-athlete` project.
+
+It creates:
+- `public.player_profiles` for player-facing profile data, protected by
+  authenticated-user Row Level Security and column-level write grants.
+- The non-exposed `game_private` schema for rooms, room membership, matches,
+  private engine snapshots, ordered match events, idempotency receipts, and
+  results. The schema is unavailable to `anon` and `authenticated`; only the
+  trusted server role receives access.
+
+This is the database foundation, not a claim that multiplayer persistence is
+already active. The current coordinator still runs in memory. Before enabling
+persistent matches, implement and test a server-side transaction boundary that
+records accepted actions, state checkpoints, and events atomically; then add
+validated engine + pending-input restoration and startup recovery. Do not
+acknowledge an action to a client before the durable transaction commits.
