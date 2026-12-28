@@ -92,6 +92,58 @@ All client envelopes use wire protocol version 1. The gateway rejects commands
 before authentication, overwrites client-supplied player IDs with the verified
 socket identity, and sends private prompts only to their intended player.
 
+## Runnable single-process host
+
+A runnable Node host is now included in `server.mjs`. It exposes
+`GET /healthz`, mounts the WebSocket gateway only at `/multiplayer`, requires
+an explicit origin allowlist, and loads a trusted server-side auth adapter.
+The host fails closed when required configuration or the token verifier is
+missing.
+
+Install the server dependency and run the tests:
+
+```sh
+cd multiplayer
+npm install
+npm test
+```
+
+Create a server-only auth adapter outside the public web root. It must verify
+the identity provider's token signature, issuer, audience, expiry, and other
+required claims; it must not merely decode the token. Export
+`verifyAccessToken(token)` and return `{ id, displayName }` for a valid
+identity, or throw/return null for an invalid token.
+
+Configure the process environment (see `.env.example`; the host does not
+load dotenv files automatically):
+
+- `MAGICAL_ATHLETE_AUTH_MODULE`: absolute `file://` URL to the trusted adapter,
+  or an installed Node package specifier.
+- `MAGICAL_ATHLETE_ALLOWED_ORIGINS`: comma-separated exact origins. Production
+  accepts HTTPS origins only; HTTP is accepted only for localhost development.
+- `PORT`: optional HTTP listen port (defaults to 3000).
+- `MAGICAL_ATHLETE_MAX_MESSAGES` and
+  `MAGICAL_ATHLETE_RATE_WINDOW_MS`: optional per-socket rate-limit settings.
+
+Start it with:
+
+```sh
+MAGICAL_ATHLETE_AUTH_MODULE=file:///opt/app/auth-adapter.mjs \
+MAGICAL_ATHLETE_ALLOWED_ORIGINS=https://your-game-domain.example \
+NODE_ENV=production npm start
+```
+
+Terminate with SIGTERM or SIGINT for graceful socket shutdown. The host reports
+`/healthz` for process health and emits structured startup/error logs. Place it
+behind a TLS-terminating reverse proxy and expose the matching
+`wss://your-game-domain.example/multiplayer` URL to the browser.
+
+**Important:** this is an executable single-process host, not yet a public
+production release. Room/match state and reconnect reservations are still
+in-memory. Do not run multiple replicas or promise recovery after a process
+restart until durable storage, atomic action persistence, and recovery are
+implemented. The original offline single-player mode remains independent.
+
 ## Production requirements before public launch
 
 The current coordinator and gateway run in one process and keep room state,
