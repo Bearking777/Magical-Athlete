@@ -105,6 +105,10 @@ test("round-trips the authoritative turn cursor and distinguishes safe checkpoin
   source.execution = { phase: "between-turns", raceIndex: 1, nextSeat: 2, turnNumber: 17, activeRacerId: null };
   const snapshot = serializeEngineState(source);
   assert.equal(isSafeExecutionCheckpoint(snapshot), true);
+  assert.equal(isSafeExecutionCheckpoint({
+    ...snapshot,
+    execution: { phase: "race-selection", raceIndex: 2, nextSeat: null, turnNumber: 0, activeRacerId: null },
+  }), true);
   const target = makeEngine("cursor-target");
   restoreEngineState(target, JSON.parse(JSON.stringify(snapshot)));
   assert.deepEqual(target.execution, source.execution);
