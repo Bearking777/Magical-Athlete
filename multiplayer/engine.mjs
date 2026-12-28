@@ -43,6 +43,9 @@ export class Engine{
   this.chain=0;                  // trigger-chain guard, reset each turn
   this.scoochQueue=0;
   this.duelsThisTurn=0;
+  // Durable execution cursor. Only "between-turns" and "race-ready" are
+  // safe restart boundaries; "turn-running" deliberately fails closed.
+  this.execution={phase:"idle",raceIndex:null,nextSeat:null,turnNumber:0,activeRacerId:null};
  }
  say(t){this.log.push(t);this.h.say(t);}
  async ev(type,data){await this.h.event(type,data||{});}
@@ -109,13 +112,23 @@ export class Engine{
  async runRace(){
   const startPlayer=this.raceIndex%4;
   let turn=startPlayer, guard=0;
+  this.execution={phase:"race-ready",raceIndex:this.raceIndex,nextSeat:startPlayer,turnNumber:0,activeRacerId:null};
+  await this.ev("raceReady",{raceIndex:this.raceIndex,nextSeat:startPlayer});
   while(!this.raceOver){
    if(++guard>400){this.say("The officials call the race — too many laps!");break;}
-   const r=this.racers[turn%4]; turn++;
-   if(r.finished||r.eliminated)continue;
+   const seat=turn%4;
+   const r=this.racers[seat]; turn++;
+   if(r.finished||r.eliminated) {
+    this.execution={...this.execution,phase:"between-turns",nextSeat:turn%4,turnNumber:this.execution.turnNumber+1,activeRacerId:null};
+    continue;
+   }
    if(this.active().length<=1)break;
+   this.execution={...this.execution,phase:"turn-running",nextSeat:seat,activeRacerId:r.id};
    await this.takeTurn(r);
+   this.execution={...this.execution,phase:"between-turns",nextSeat:turn%4,turnNumber:this.execution.turnNumber+1,activeRacerId:null};
+   await this.ev("turnComplete",{raceIndex:this.raceIndex,completedSeat:seat,nextSeat:turn%4,turnNumber:this.execution.turnNumber});
   }
+  this.execution={...this.execution,phase:"race-finishing",activeRacerId:null};
   // edge case: eliminations left one racer standing
   if(this.finished.length===1&&this.active().length===1){
     const last=this.active()[0]; last.finished=true; last.place=2; this.finished.push(last);
@@ -130,6 +143,7 @@ export class Engine{
   if(this.finished[1]){const r=this.finished[1];this.scores[r.owner]+=SILVER[this.raceIndex];
     awards.push({player:r.owner,racer:r.id,place:2,points:SILVER[this.raceIndex]});}
   await this.ev("raceEnd",{raceIndex:this.raceIndex,awards,scores:[...this.scores],finished:this.finished});
+  this.execution={...this.execution,phase:"race-complete",activeRacerId:null};
   return awards;
  }
 
