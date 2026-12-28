@@ -621,6 +621,14 @@ export function createRoomCoordinator({
     return clone(requireRoom(roomId));
   }
 
+  function getRoomIdForPlayer(playerId) {
+    for (const room of rooms.values()) {
+      if (room.status !== "closed" && room.status !== "finished" &&
+          room.players.some(player => player.playerId === playerId)) return room.roomId;
+    }
+    return null;
+  }
+
   function getRoomByCode(code) {
     const roomId = roomIdsByCode.get(typeof code === "string" ? code.trim().toUpperCase() : "");
     return roomId ? clone(requireRoom(roomId)) : null;
@@ -651,6 +659,7 @@ export function createRoomCoordinator({
     leave,
     getRoom,
     getRoomByCode,
+    getRoomIdForPlayer,
     getMatchView,
     getMatchCompletion,
     closeMatch,
