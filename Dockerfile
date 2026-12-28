@@ -1,8 +1,6 @@
 FROM node:22-alpine
 
-ENV NODE_ENV=production \
-    PORT=3000 \
-    MAGICAL_ATHLETE_AUTH_MODULE=file:///app/supabase-auth-adapter.mjs
+ENV NODE_ENV=production PORT=3000
 
 WORKDIR /app
 
