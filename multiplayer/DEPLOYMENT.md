@@ -30,12 +30,24 @@ Configure these server environment variables:
 
 - `SUPABASE_URL`: the project URL, such as
   `https://YOUR_PROJECT_REF.supabase.co`.
-- `SUPABASE_PUBLISHABLE_KEY`: the project's publishable key. A publishable
-  key is appropriate here; do not use a service-role or secret key.
+- `SUPABASE_PUBLISHABLE_KEY`: the project's publishable key for Auth token
+  verification.
+- `SUPABASE_SECRET_KEY`: the project's modern secret API key, used only by
+  the server-side persistence adapter. It bypasses RLS and must never be sent
+  to a browser, committed, or logged. The adapter sends it only in the
+  `apikey` header; legacy JWT `service_role` keys are also supported.
 - `MAGICAL_ATHLETE_AUTH_MODULE`: absolute `file://` URL to the included
   adapter, or an installed Node package specifier.
 - `MAGICAL_ATHLETE_ALLOWED_ORIGINS`: comma-separated exact browser origins.
   Production origins must use HTTPS; HTTP is accepted only for localhost.
+
+The persistence adapter in `supabase-persistence.mjs` calls four narrowly
+granted Postgres RPCs: atomic room/member upsert, match creation, pending-prompt
+checkpointing, and sequence-guarded match event + snapshot + optional
+idempotency receipt commit. The SQL functions are SECURITY INVOKER and their
+EXECUTE grants are limited to `service_role`. This adapter is a tested
+server-side building block; the current coordinator has not yet been wired to
+await these writes, so live room/match state is still in memory.
 
 The included `.env.example` lists the variables. The host does not load dotenv
 files automatically; inject values through your hosting provider's environment
