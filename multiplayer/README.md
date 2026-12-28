@@ -60,9 +60,10 @@ retries so the caller does not apply the same player choice twice.
 The cache is process-local for fast duplicate detection, while accepted action
 receipts and canonical payloads are committed atomically with the resulting
 engine checkpoint in Supabase. On restart, the recent durable history is
-restored before the match resumes. Database sequence checks protect checkpoint
-ordering; cross-process ownership fencing is still required before running
-multiple host instances.
+restored before the match resumes. Database sequence checks protect checkpoint ordering, and a renewable
+per-match lease with a fencing generation prevents stale hosts from mutating
+a match. Cross-host room routing and shared room-command coordination are
+still required before running multiple host instances.
 
 Run all multiplayer foundation tests from the repository root:
 
@@ -169,9 +170,8 @@ Supabase persistence adapter. On startup, the host loads active matches,
 validates snapshots and action history, restores rooms and reconnect
 reservations, then resumes eligible safe checkpoints before accepting
 WebSocket connections. Unresolved prompts, incomplete legacy receipts, and
-invalid snapshots are atomically marked aborted. This is single-process
-recovery; multi-process ownership leases remain a prerequisite for scaling to
-multiple host instances.
+invalid snapshots are atomically marked aborted. This is fenced per-match recovery; multi-host room routing and shared room
+command coordination remain prerequisites for scaling to multiple instances.
 
 ## Browser/server wire protocol
 
