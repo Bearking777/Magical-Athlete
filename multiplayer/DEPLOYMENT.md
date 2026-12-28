@@ -145,9 +145,10 @@ snapshot and restored action receipts alone do not make crash recovery safe.
 
 Before public launch, the next backend milestones are:
 
-- Implement and test deterministic engine restoration, including private RNG
-  state, pending prompt/broker state, timers, and action history. Private
-  state must never be broadcast to clients.
+- Complete deterministic engine restoration across cup phases, including private
+  RNG state, pending prompt/broker state, timers, and action history. Resume
+  only from validated safe scheduler boundaries. Private state must never be
+  broadcast to clients.
 - Restore active rooms and matches on server startup, including reconnect
   reservations, or explicitly mark unrecoverable matches as aborted.
 - Add player profiles, statistics, and leaderboard reads with Row Level
