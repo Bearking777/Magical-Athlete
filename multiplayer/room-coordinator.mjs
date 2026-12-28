@@ -246,16 +246,9 @@ export function createRoomCoordinator({
           reportCallbackError(error, "onPrompt", roomId);
         }
       },
-      onEvent: async event => {
-        try { await onEvent(roomId, event); } catch (error) {
-          reportCallbackError(error, "onEvent", roomId);
-        }
-      },
-      onSnapshot: async (snapshot, event, serverSnapshot) => {
-        try { await onSnapshot(roomId, snapshot, event, serverSnapshot); } catch (error) {
-          reportCallbackError(error, "onSnapshot", roomId);
-        }
-      },
+      onEvent: event => onEvent(roomId, event),
+      onSnapshot: (snapshot, event, serverSnapshot) =>
+        onSnapshot(roomId, snapshot, event, serverSnapshot),
       onCallbackError: (error, callbackName) => reportCallbackError(error, callbackName, roomId),
       onNarration: line => {
         try { onNarration(roomId, line); } catch (error) {
