@@ -25,7 +25,6 @@ test("accepts exact HTTPS origins in production and deduplicates them", () => {
     SUPABASE_URL: "https://project.supabase.co",
     SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
     SUPABASE_SECRET_KEY: "sb_secret_server_only",
-    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
   });
   assert.deepEqual(config.allowedOrigins, ["https://game.example"]);
 });
@@ -56,6 +55,9 @@ test("rejects insecure non-local production origins", () => {
     ...base,
     NODE_ENV: "production",
     MAGICAL_ATHLETE_ALLOWED_ORIGINS: "http://game.example",
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_public",
+    SUPABASE_SECRET_KEY: "sb_secret_server_only",
   }), /HTTPS/);
 });
 
