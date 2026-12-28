@@ -85,22 +85,46 @@ export async function createMagicalAthleteServer({
     hostLeaseGeneration = lease.leaseGeneration;
   }
 
+  let hostLeaseTimer = null;
+  let closePromise = null;
+  let hostLeaseLost = false;
+  let startupComplete = false;
+
+  if (hostLeaseGeneration !== null) {
+    hostLeaseTimer = setInterval(async () => {
+      if (closePromise) return;
+      try {
+        const renewed = await persistence.renewHostLease(hostLeaseOwner, hostLeaseGeneration, 30);
+        if (renewed !== true) throw new Error("Singleton host ownership lease was lost.");
+      } catch (error) {
+        hostLeaseLost = true;
+        if (typeof logger.error === "function") logger.error(JSON.stringify({
+          level: "error", service: "magical-athlete-multiplayer",
+          operation: "renewHostLease", errorName: error instanceof Error ? error.name : "UnknownError",
+        }));
+        if (startupComplete) void closeServer().catch(() => {});
+      }
+    }, 10000);
+    hostLeaseTimer.unref?.();
+  }
+
   let recovery;
   try {
     recovery = await gateway.coordinator.recoverMatches();
     if (recovery.skipped > 0) {
       throw new Error("An active match is leased by another host. Multi-host room routing is not enabled.");
     }
+    if (hostLeaseLost) throw new Error("Singleton host ownership lease was lost during startup recovery.");
   } catch (error) {
+    if (hostLeaseTimer !== null) clearInterval(hostLeaseTimer);
     if (hostLeaseGeneration !== null) {
       try { await persistence.releaseHostLease(hostLeaseOwner, hostLeaseGeneration); } catch { /* startup already failed */ }
     }
     gateway.close();
     throw error;
   }
+  startupComplete = true;
 
-  let hostLeaseTimer = null;
-  let closePromise = null;
   function closeServer() {
     if (closePromise) return closePromise;
     closePromise = new Promise((resolve, reject) => {
@@ -117,23 +141,6 @@ export async function createMagicalAthleteServer({
       });
     });
     return closePromise;
-  }
-
-  if (hostLeaseGeneration !== null) {
-    hostLeaseTimer = setInterval(async () => {
-      if (closePromise) return;
-      try {
-        const renewed = await persistence.renewHostLease(hostLeaseOwner, hostLeaseGeneration, 30);
-        if (renewed !== true) throw new Error("Singleton host ownership lease was lost.");
-      } catch (error) {
-        if (typeof logger.error === "function") logger.error(JSON.stringify({
-          level: "error", service: "magical-athlete-multiplayer",
-          operation: "renewHostLease", errorName: error instanceof Error ? error.name : "UnknownError",
-        }));
-        void closeServer().catch(() => {});
-      }
-    }, 10000);
-    hostLeaseTimer.unref?.();
   }
 
   return Object.freeze({
