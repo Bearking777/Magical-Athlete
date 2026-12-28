@@ -27,6 +27,7 @@ function requireTime(now) {
 function copyRoom(room) {
   return {
     ...room,
+    stateVersion: (Number.isSafeInteger(room.stateVersion) ? room.stateVersion : 0) + 1,
     players: room.players.map(player => ({ ...player })),
   };
 }
@@ -34,6 +35,7 @@ function copyRoom(room) {
 function assertRoom(room) {
   if (!room || typeof room !== "object" || Array.isArray(room) ||
       !["waiting", "playing", "finished", "closed"].includes(room.status) ||
+      !Number.isSafeInteger(room.stateVersion) || room.stateVersion < 1 ||
       !Array.isArray(room.players) || room.players.length > ROOM_LIMITS.maxPlayers) {
     throw new TypeError("Room state is malformed.");
   }
@@ -79,6 +81,7 @@ export function createRoomState({ roomId, code, hostPlayerId, hostDisplayName, n
     roomId,
     code,
     status: "waiting",
+    stateVersion: 1,
     hostPlayerId,
     createdAt: now,
     updatedAt: now,
@@ -106,7 +109,7 @@ export function joinRoom(room, { playerId, displayName, now }) {
     if (existing.displayName !== displayName) {
       throw new Error("Player ID is already seated with a different display name.");
     }
-    return copyRoom(room);
+    return { ...room, players: room.players.map(player => ({ ...player })) };
   }
   if (room.players.length >= ROOM_LIMITS.maxPlayers) {
     throw new Error("Room is full.");
