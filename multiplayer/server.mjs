@@ -90,12 +90,12 @@ export async function createMagicalAthleteServer({
     close() {
       if (closing) return Promise.resolve();
       closing = true;
-      return new Promise((resolve, reject) => {
+      return gateway.coordinator.stopLeaseRenewals().then(() => new Promise((resolve, reject) => {
         gateway.close(() => {
           if (!server.listening) return resolve();
           server.close(error => error ? reject(error) : resolve());
         });
-      });
+      }));
     },
   });
 }
