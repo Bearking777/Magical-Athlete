@@ -80,7 +80,8 @@ require an account, network connection, or multiplayer configuration.
 - [x] Aggregate completed match results into a public leaderboard table without
   exposing user IDs.
 - [x] Restrict raw match-result reads to the signed-in player with RLS.
-- [ ] Add cross-process ownership leases and heartbeat/fencing checks.
+- [x] Add per-match ownership leases, heartbeat renewal, and database fencing generations for every match mutation.
+- [ ] Add cross-host room routing/affinity and shared room-command coordination before enabling multiple host instances.
 - [ ] Decide whether pending prompt reconstruction is worth supporting; the
   current fail-closed abort policy is deterministic and safe.
 - [ ] Add abandoned-room cleanup and operational retention policies.
