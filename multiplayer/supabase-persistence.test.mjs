@@ -1,11 +1,114 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createSupabasePersistence,hashPlayerAction} from "./supabase-persistence.mjs";
-const action={version:1,actionId:"c5f84a3c-12f2-4e10-91f8-9c0d6f31b7af",type:"draft.pick",playerId:"8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",turnId:"prompt-1",value:"banana"};
-const response=(status,body)=>({ok:status>=200&&status<300,status,text:async()=>body===null?"":JSON.stringify(body)});
-test("requires HTTPS and a server credential",()=>{assert.throws(()=>createSupabasePersistence({projectUrl:"http://localhost",serviceRoleKey:"secret"}),/HTTPS/);assert.throws(()=>createSupabasePersistence({projectUrl:"https://example.supabase.co",serviceRoleKey:" "}),/serviceRoleKey/);});
-test("hashes only canonical action fields",()=>{const h=hashPlayerAction(action);assert.equal(hashPlayerAction({...action,ignored:"x"}),h);assert.notEqual(hashPlayerAction({...action,value:"coach"}),h);assert.match(h,/^[a-f0-9]{64}$/);});
-test("commits checkpoint through server-only RPC with action receipt",async()=>{const calls=[];const p=createSupabasePersistence({projectUrl:"https://example.supabase.co/",serviceRoleKey:"server-only-test-secret",fetchImpl:async(url,init)=>{calls.push({url,init});return response(200,{ok:true,sequence:7});}});const out=await p.commitMatchCheckpoint({matchId:"bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a",expectedSequence:6,event:{type:"draftPick",data:{player:0,pick:"banana"}},engineSnapshot:{version:1},action});assert.deepEqual(out,{ok:true,sequence:7});assert.equal(calls[0].url,"https://example.supabase.co/rest/v1/rpc/commit_match_checkpoint");assert.equal(calls[0].init.headers.apikey,"server-only-test-secret");const body=JSON.parse(calls[0].init.body);assert.equal(body.p_expected_sequence,6);assert.equal(body.p_action_id,action.actionId);assert.equal(body.p_request_hash,hashPlayerAction(action));});
-test("maps room membership into the private persistence RPC",async()=>{let body;const p=createSupabasePersistence({projectUrl:"https://example.supabase.co",serviceRoleKey:"secret",fetchImpl:async(_u,i)=>{body=JSON.parse(i.body);return response(200,{ok:true,member_count:1});}});await p.persistRoomState({roomId:"bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a",code:"ABC234",hostPlayerId:"8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",status:"waiting",players:[{playerId:"8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",displayName:"Player",seat:0,ready:true,connected:true,joinedAt:1760000000000}]});assert.equal(body.p_members.length,1);assert.equal(body.p_members[0].seat,0);assert.equal(body.p_state_version,1);});
-test("surfaces RPC errors without exposing configured credentials",async()=>{const p=createSupabasePersistence({projectUrl:"https://example.supabase.co",serviceRoleKey:"do-not-leak-this",fetchImpl:async()=>response(409,{message:"sequence conflict",code:"23505"})});await assert.rejects(p.commitMatchCheckpoint({matchId:"match",expectedSequence:0,event:{type:"draftReveal",data:{}},engineSnapshot:{version:1}}),e=>e.name==="SupabasePersistenceError"&&e.status===409&&e.code==="23505"&&!e.message.includes("do-not-leak-this"));});
-test("rejects malformed events before network access",async()=>{let called=false;const p=createSupabasePersistence({projectUrl:"https://example.supabase.co",serviceRoleKey:"secret",fetchImpl:async()=>{called=true;return response(200,{});}});await assert.rejects(p.commitMatchCheckpoint({matchId:"match",expectedSequence:0,event:null,engineSnapshot:{}}),/event with a type/);assert.equal(called,false);});
+import { createSupabasePersistence, hashPlayerAction } from "./supabase-persistence.mjs";
+
+const action = {
+  version: 1,
+  actionId: "c5f84a3c-12f2-4e10-91f8-9c0d6f31b7af",
+  type: "draft.pick",
+  playerId: "8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",
+  turnId: "prompt-1",
+  value: "banana",
+};
+const response = (status, body) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  text: async () => body === null ? "" : JSON.stringify(body),
+});
+
+test("requires HTTPS and a server credential", () => {
+  assert.throws(() => createSupabasePersistence({
+    projectUrl: "http://localhost", serviceRoleKey: "secret",
+  }), /HTTPS/);
+  assert.throws(() => createSupabasePersistence({
+    projectUrl: "https://example.supabase.co", serviceRoleKey: " ",
+  }), /serviceRoleKey/);
+});
+
+test("hashes only canonical action fields", () => {
+  const hash = hashPlayerAction(action);
+  assert.equal(hashPlayerAction({ ...action, ignored: "untrusted" }), hash);
+  assert.notEqual(hashPlayerAction({ ...action, value: "coach" }), hash);
+  assert.match(hash, /^[a-f0-9]{64}$/);
+});
+
+test("commits checkpoint through server-only RPC with action receipt", async () => {
+  const calls = [];
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co/",
+    serviceRoleKey: "server-only-test-secret",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return response(200, { ok: true, sequence: 7 });
+    },
+  });
+  const result = await persistence.commitMatchCheckpoint({
+    matchId: "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a",
+    expectedSequence: 6,
+    event: { type: "draftPick", data: { player: 0, pick: "banana" } },
+    engineSnapshot: { version: 1 },
+    action,
+  });
+  assert.deepEqual(result, { ok: true, sequence: 7 });
+  assert.equal(calls[0].url, "https://example.supabase.co/rest/v1/rpc/commit_match_checkpoint");
+  assert.equal(calls[0].init.headers.apikey, "server-only-test-secret");
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal(body.p_expected_sequence, 6);
+  assert.equal(body.p_action_id, action.actionId);
+  assert.equal(body.p_request_hash, hashPlayerAction(action));
+});
+
+test("maps room membership into the private persistence RPC", async () => {
+  let body;
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "secret",
+    fetchImpl: async (_url, init) => {
+      body = JSON.parse(init.body);
+      return response(200, { ok: true, member_count: 1 });
+    },
+  });
+  await persistence.persistRoomState({
+    roomId: "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a",
+    code: "ABC234",
+    hostPlayerId: "8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",
+    status: "waiting",
+    players: [{
+      playerId: "8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",
+      displayName: "Player", seat: 0, ready: true, connected: true,
+      joinedAt: 1760000000000,
+    }],
+  });
+  assert.equal(body.p_members.length, 1);
+  assert.equal(body.p_members[0].seat, 0);
+  assert.equal(body.p_state_version, 1);
+});
+
+test("surfaces RPC errors without exposing configured credentials", async () => {
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "do-not-leak-this",
+    fetchImpl: async () => response(409, { message: "sequence conflict", code: "23505" }),
+  });
+  await assert.rejects(
+    persistence.commitMatchCheckpoint({
+      matchId: "match", expectedSequence: 0,
+      event: { type: "draftReveal", data: {} }, engineSnapshot: { version: 1 },
+    }),
+    error => error.name === "SupabasePersistenceError" &&
+      error.status === 409 && error.code === "23505" &&
+      !error.message.includes("do-not-leak-this")
+  );
+});
+
+test("rejects malformed payloads before network access", async () => {
+  let called = false;
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co", serviceRoleKey: "secret",
+    fetchImpl: async () => { called = true; return response(200, {}); },
+  });
+  await assert.rejects(persistence.commitMatchCheckpoint({
+    matchId: "match", expectedSequence: 0, event: null, engineSnapshot: {},
+  }), /event with a valid type/);
+  assert.equal(called, false);
+});
