@@ -140,9 +140,10 @@ The offline single-player path remains independent of this server setup.
 
 ## Supabase persistence foundation
 
-The initial database migration is stored at
-`supabase/migrations/20261228132552_initial_multiplayer_persistence.sql`
-and the hardening migration `supabase/migrations/20261228132634_harden_private_schema_and_profile_timestamps.sql` have both been applied to the `magical-athlete` project.
+The applied migrations are tracked under `supabase/migrations/` using the
+versions reported by Supabase: the initial schema, private-schema hardening,
+trusted server RPCs (two identical recorded applications), and RPC input
+validation hardening.
 
 It creates:
 - `public.player_profiles` for player-facing profile data, protected by
