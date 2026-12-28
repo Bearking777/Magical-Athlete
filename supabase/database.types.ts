@@ -14,6 +14,37 @@ export type Database = {
   }
   public: {
     Tables: {
+      leaderboard_entries: {
+        Row: {
+          average_rank: number
+          display_name: string
+          leaderboard_id: string
+          matches_played: number
+          total_points: number
+          updated_at: string
+          wins: number
+        }
+        ComputedFields: never
+        Insert: {
+          average_rank?: number
+          display_name: string
+          leaderboard_id?: string
+          matches_played?: number
+          total_points?: number
+          updated_at?: string
+          wins?: number
+        }
+        Update: {
+          average_rank?: number
+          display_name?: string
+          leaderboard_id?: string
+          matches_played?: number
+          total_points?: number
+          updated_at?: string
+          wins?: number
+        }
+        Relationships: []
+      }
       player_profiles: {
         Row: {
           avatar_path: string | null
@@ -41,18 +72,7 @@ export type Database = {
       }
     }
     Views: {
-      player_leaderboard: {
-        Row: {
-          average_rank: number | null
-          display_name: string | null
-          leaderboard_rank: number | null
-          matches_played: number | null
-          total_points: number | null
-          wins: number | null
-        }
-        ComputedFields: never
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Functions: {
       abort_unrecoverable_match: {
