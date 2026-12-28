@@ -337,7 +337,16 @@ export function createWebSocketGateway({
           sendError(session, "UNKNOWN_MESSAGE_TYPE", "Message type is not supported.", requestId);
       }
     } catch (error) {
-      sendError(session, "COMMAND_REJECTED", error instanceof Error ? error.message : "Command was rejected.", requestId);
+      report(error, { operation: "command", playerId: session.playerId, roomId: session.roomId });
+      const persistenceFailure = error?.name === "SupabasePersistenceError" ||
+        (error instanceof Error && /^(?:Durable |Could not durably )/.test(error.message));
+      if (persistenceFailure) {
+        sendError(session, "PERSISTENCE_UNAVAILABLE",
+          "The server could not safely save that change. Please retry or reconnect.", requestId);
+      } else {
+        sendError(session, "COMMAND_REJECTED",
+          error instanceof Error ? error.message : "Command was rejected.", requestId);
+      }
     }
   }
 
