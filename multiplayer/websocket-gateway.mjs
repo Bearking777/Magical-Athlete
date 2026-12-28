@@ -151,18 +151,20 @@ export function createWebSocketGateway({
         report(error, { operation: "onPrompt", roomId });
       }
     },
-    onEvent(roomId, event) {
-      broadcast(roomId, SERVER_MESSAGE_TYPES.MATCH_EVENT, { event });
-      return coordinatorOptions.onEvent?.(roomId, event);
+    async onEvent(roomId, event) {
+      // Event observers may perform non-transport work, but clients do not see
+      // the event until the matching durable snapshot checkpoint succeeds.
+      await coordinatorOptions.onEvent?.(roomId, event);
     },
-    onSnapshot(roomId, snapshot, event, serverSnapshot) {
+    async onSnapshot(roomId, snapshot, event, serverSnapshot) {
+      // Await persistence before publishing either half of this state change.
+      // A rejected checkpoint propagates into the engine and stops progression.
+      await coordinatorOptions.onSnapshot?.(roomId, snapshot, event, serverSnapshot);
+      broadcast(roomId, SERVER_MESSAGE_TYPES.MATCH_EVENT, { event });
       broadcast(roomId, SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT, {
         snapshot,
         matchStatus: "running",
       });
-      try { coordinatorOptions.onSnapshot?.(roomId, snapshot, event, serverSnapshot); } catch (error) {
-        report(error, { operation: "onSnapshot", roomId });
-      }
     },
     onNarration(roomId, line) {
       broadcast(roomId, SERVER_MESSAGE_TYPES.MATCH_NARRATION, { line });
