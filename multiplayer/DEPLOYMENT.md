@@ -136,19 +136,21 @@ receipts, and match results are written to Supabase when persistence is
 configured. The live coordinator still keeps the active engine and room
 objects in memory while a host process is running. Reconnect reservations
 are stored in room state, but are not rehydrated after a process restart.
-The engine does not yet expose a validated full-match restoration lifecycle
-for RNG, pending broker input, timers, and action history. The input broker and
-action gate now support versioned export/restoration of accepted-action history
-and the next prompt number, but that history is not yet included in the durable
-match checkpoint or connected to a resumable engine lifecycle. A saved board
-snapshot and restored action receipts alone do not make crash recovery safe.
+The engine now persists a cup-level scheduler phase across drafting,
+race selection, race execution, race advancement, and cup completion. The
+turn cursor and cup scheduler are included in private engine checkpoints, and
+safe scheduler boundaries are explicitly classified. This is not yet a full
+restart lifecycle: draft-internal cursor restoration, pending broker prompt
+reconstruction, timer state, and atomic restoration of action history still
+need to be connected. A saved board snapshot and restored action receipts alone
+do not make crash recovery safe.
 
 Before public launch, the next backend milestones are:
 
-- Complete deterministic engine restoration across cup phases, including private
-  RNG state, pending prompt/broker state, timers, and action history. Resume
-  only from validated safe scheduler boundaries. Private state must never be
-  broadcast to clients.
+- Complete deterministic engine restoration across cup phases, including draft
+  sub-step cursors, private RNG state, pending prompt/broker state, timers, and
+  action history. Resume only from validated safe scheduler boundaries. Private
+  state must never be broadcast to clients.
 - Restore active rooms and matches on server startup, including reconnect
   reservations, or explicitly mark unrecoverable matches as aborted.
 - Add player profiles, statistics, and leaderboard reads with Row Level
