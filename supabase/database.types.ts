@@ -25,6 +25,10 @@ export type Database = {
       }
       create_match_record: { Args: { p_engine_state_version?: number; p_room_id: string }; Returns: string }
       finish_match_record_atomic: { Args: { p_match_id: string; p_room_state: Json; p_standings: Json; p_state_version: number }; Returns: Json }
+      load_recoverable_matches: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       persist_room_state: { Args: { p_host_user_id: string; p_members: Json; p_room_code: string; p_room_id: string; p_room_state: Json; p_state_version: number; p_status: string }; Returns: Json }
       set_match_pending_prompt: { Args: { p_match_id: string; p_pending_prompt: Json }; Returns: boolean }
       start_match_record_atomic: { Args: { p_engine_state_version?: number; p_host_user_id: string; p_members: Json; p_room_code: string; p_room_id: string; p_room_state: Json; p_state_version: number }; Returns: string }
