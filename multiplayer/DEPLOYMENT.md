@@ -44,7 +44,9 @@ Configure these server environment variables:
 The persistence adapter in `supabase-persistence.mjs` calls four narrowly
 granted Postgres RPCs: atomic room/member upsert, match creation, pending-prompt
 checkpointing, and sequence-guarded match event + snapshot + optional
-idempotency receipt commit. The SQL functions are SECURITY INVOKER and their
+idempotency receipt commit. Room transitions now carry monotonic state
+versions, and the room upsert uses compare-and-swap semantics with safe
+same-version retries. The SQL functions are SECURITY INVOKER and their
 EXECUTE grants are limited to `service_role`. This adapter is a tested
 server-side building block; the current coordinator has not yet been wired to
 await these writes, so live room/match state is still in memory.
