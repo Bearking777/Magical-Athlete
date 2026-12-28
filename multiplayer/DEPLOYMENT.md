@@ -144,8 +144,10 @@ The offline single-player path remains independent of this server setup.
 
 The applied migrations are tracked under `supabase/migrations/` using the
 versions reported by Supabase: the initial schema, private-schema hardening,
-trusted server RPCs (two identical recorded applications), and RPC input
-validation hardening.
+trusted server RPCs (two identical recorded applications), RPC input
+validation hardening, room state compare-and-swap, and protocol-compatible
+action ID receipts. The action receipt column accepts the wire protocol's
+opaque 1–128 character action IDs rather than requiring UUID-shaped IDs.
 
 It creates:
 - `public.player_profiles` for player-facing profile data, protected by
