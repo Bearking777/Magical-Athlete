@@ -1,4 +1,6 @@
-import { validatePlayerAction } from "./protocol.mjs";
+import { ACTION_PROTOCOL_VERSION, PLAYER_ACTION_PHASES, validatePlayerAction } from "./protocol.mjs";
+
+export const ACTION_GATE_STATE_VERSION = 1;
 
 const DEFAULT_CACHE_LIMIT = 256;
 
@@ -57,8 +59,50 @@ export function createActionGate({ getContext, maxRememberedActions = DEFAULT_CA
     return { ok: true, duplicate: false, action: result.action };
   }
 
+  function snapshot() {
+    return {
+      version: ACTION_GATE_STATE_VERSION,
+      actions: [...accepted.values()].map(action => ({ ...action })),
+    };
+  }
+
+  function restore(state) {
+    if (accepted.size !== 0) throw new Error("Action history can only be restored into an empty gate.");
+    if (!state || typeof state !== "object" || Array.isArray(state) ||
+        state.version !== ACTION_GATE_STATE_VERSION || !Array.isArray(state.actions) ||
+        state.actions.length > maxRememberedActions) {
+      throw new TypeError("Action gate snapshot is malformed.");
+    }
+    const restored = new Map();
+    for (const action of state.actions) {
+      if (!action || typeof action !== "object" || Array.isArray(action) ||
+          action.version !== ACTION_PROTOCOL_VERSION ||
+          typeof action.actionId !== "string" || !action.actionId.trim() || action.actionId.length > 128 ||
+          !Object.hasOwn(PLAYER_ACTION_PHASES, action.type) ||
+          typeof action.playerId !== "string" || !action.playerId.trim() || action.playerId.length > 128 ||
+          typeof action.turnId !== "string" || !action.turnId.trim() || action.turnId.length > 128 ||
+          !(typeof action.value === "string" || typeof action.value === "boolean" ||
+            (typeof action.value === "number" && Number.isFinite(action.value))) ||
+          restored.has(action.actionId)) {
+        throw new TypeError("Action gate snapshot contains a malformed or duplicate action.");
+      }
+      restored.set(action.actionId, Object.freeze({
+        version: action.version,
+        actionId: action.actionId,
+        type: action.type,
+        playerId: action.playerId,
+        turnId: action.turnId,
+        value: action.value,
+      }));
+    }
+    for (const [id, action] of restored) accepted.set(id, action);
+    return restored.size;
+  }
+
   return Object.freeze({
     accept,
+    snapshot,
+    restore,
     get rememberedActionCount() {
       return accepted.size;
     },
