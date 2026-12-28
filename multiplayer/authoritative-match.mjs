@@ -111,8 +111,10 @@ export function createAuthoritativeMatch({
       if (!(race === firstRace && raceAlreadySelected)) {
         await checkpointCupPhase("race-selection", race);
         await engine.pickRacers();
+        await checkpointCupPhase("race-running", race);
       }
-      await checkpointCupPhase("race-running", race);
+      // Preserve the restored turn cursor: checkpointCupPhase intentionally
+      // clears it, so an already-selected race must go straight to runRace().
       await engine.runRace();
       await checkpointCupPhase("race-advancing", race);
     }
