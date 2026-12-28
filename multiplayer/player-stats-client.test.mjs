@@ -73,6 +73,11 @@ test("rejects missing auth, unsafe keys, malformed rows, and failed requests", a
   });
   await assert.rejects(unavailable.getMyStats(), /failed \(503\)/);
   assert.throws(() => createPlayerStatsClient({
+    supabaseUrl: "https://example.supabase.co",
+    publishableKey: "sb_secret_do_not_use",
+    getAccessToken: async () => "token",
+  }), /publishable key/);
+  assert.throws(() => createPlayerStatsClient({
     supabaseUrl: "http://example.supabase.co",
     publishableKey: "public",
     getAccessToken: async () => "token",
