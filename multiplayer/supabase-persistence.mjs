@@ -12,6 +12,9 @@ const RPC = Object.freeze({
   acquireLease: "acquire_match_lease",
   renewLease: "renew_match_lease",
   releaseLease: "release_match_lease",
+  acquireHostLease: "acquire_host_lease",
+  renewHostLease: "renew_host_lease",
+  releaseHostLease: "release_host_lease",
 });
 
 function positiveInteger(value, name) {
@@ -227,6 +230,28 @@ export function createSupabasePersistence({
       return rpc(RPC.abortRecovery, {
         p_match_id: required(matchId, "matchId"),
         p_reason: required(reason, "reason").slice(0, 160),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
+      });
+    },
+
+    acquireHostLease(leaseOwner, ttlSeconds = 30) {
+      return rpc(RPC.acquireHostLease, {
+        p_lease_owner: leaseOwnerValue(leaseOwner),
+        p_ttl_seconds: leaseTtl(ttlSeconds),
+      });
+    },
+
+    renewHostLease(leaseOwner, leaseGeneration, ttlSeconds = 30) {
+      return rpc(RPC.renewHostLease, {
+        p_lease_owner: leaseOwnerValue(leaseOwner),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
+        p_ttl_seconds: leaseTtl(ttlSeconds),
+      });
+    },
+
+    releaseHostLease(leaseOwner, leaseGeneration) {
+      return rpc(RPC.releaseHostLease, {
         p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
