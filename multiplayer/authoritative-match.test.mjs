@@ -36,7 +36,7 @@ test("runs a complete four-race cup with human seats and server-controlled dice"
 
   const standings = await match.start();
   assert.equal(match.getStatus(), "completed");
-  assert.equal(match.getRecoveryStatus().phase, "race-complete");
+  assert.equal(match.getRecoveryStatus().phase, "cup-complete");
   assert.equal(match.getRecoveryStatus().safeCheckpoint, true);
   assert.equal(standings.length, 4);
   assert.equal(prompts.some(prompt => prompt.playerId === "human-a"), true);
@@ -47,6 +47,12 @@ test("runs a complete four-race cup with human seats and server-controlled dice"
   assert.ok(snapshots.length > 0);
   assert.ok(events.some(event => event.type === "move" && event.data && typeof event.data.racer === "string"));
   assert.ok(events.some(event => event.type === "turnComplete"));
+  assert.ok(events.some(event => event.type === "cupPhase" && event.data.phase === "cup-drafting"));
+  assert.ok(events.some(event => event.type === "cupPhase" && event.data.phase === "race-selection"));
+  assert.ok(events.some(event => event.type === "cupPhase" && event.data.phase === "race-advancing"));
+  assert.ok(events.some(event => event.type === "cupPhase" && event.data.phase === "cup-complete"));
+  assert.ok(snapshots.some(snapshot => snapshot.execution?.phase === "race-selection"));
+  assert.ok(snapshots.some(snapshot => snapshot.execution?.phase === "race-advancing"));
   assert.ok(snapshots.some(snapshot => snapshot.execution?.phase === "between-turns"));
   assert.equal(snapshots.every(snapshot => snapshot.log.length === 0), true);
   assert.equal(snapshots.every(snapshot => !("rng" in snapshot)), true);
