@@ -123,7 +123,7 @@ test("rejects malformed payloads before network access", async () => {
     projectUrl: "https://example.supabase.co", serviceRoleKey: "secret",
     fetchImpl: async () => { called = true; return response(200, {}); },
   });
-  await assert.rejects(persistence.commitMatchCheckpoint({
+  assert.throws(() => persistence.commitMatchCheckpoint({
     matchId: "match", expectedSequence: 0, event: null, engineSnapshot: {},
   }), /event with a valid type/);
   assert.equal(called, false);
