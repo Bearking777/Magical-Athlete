@@ -114,10 +114,6 @@ export type Database = {
         }
         Returns: Json
       }
-      create_match_record: {
-        Args: { p_engine_state_version?: number; p_room_id: string }
-        Returns: string
-      }
       finish_match_record_atomic: {
         Args: {
           p_lease_generation: number
