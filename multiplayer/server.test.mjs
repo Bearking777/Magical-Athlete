@@ -12,7 +12,7 @@ class FakeWebSocketServer extends EventEmitter {
 }
 
 const env = {
-  NODE_ENV: "production",
+  NODE_ENV: "development",
   PORT: "3000",
   MAGICAL_ATHLETE_AUTH_MODULE: "trusted-auth-adapter",
   MAGICAL_ATHLETE_ALLOWED_ORIGINS: "https://game.example",
