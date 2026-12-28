@@ -115,6 +115,7 @@ test("surfaces RPC errors without exposing configured credentials", async () => 
     persistence.commitMatchCheckpoint({
       matchId: "match", expectedSequence: 0,
       event: { type: "draftReveal", data: {} }, engineSnapshot: { version: 1 },
+      leaseOwner: "host-1", leaseGeneration: 1,
     }),
     error => error.name === "SupabasePersistenceError" &&
       error.status === 409 && error.code === "23505" &&
