@@ -217,6 +217,6 @@ export function toPublicEngineSnapshot(snapshot) {
  */
 export function isSafeExecutionCheckpoint(snapshot) {
   const clean = validateSnapshot(snapshot);
-  return ["idle", "draft-complete", "race-selection", "race-picking", "race-advancing", "race-ready", "between-turns", "race-complete", "cup-complete"]
+  return ["idle", "draft-complete", "race-selection", "race-advancing", "race-ready", "between-turns", "race-complete", "cup-complete"]
     .includes(clean.execution.phase);
 }
