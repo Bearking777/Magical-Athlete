@@ -334,32 +334,29 @@ export function createRoomCoordinator({
     }
 
     const completion = match.start();
-    completion.then(
-      async standings => {
-        const current = rooms.get(roomId);
-        cancelRoomFallbacks(roomId);
-        if (current?.status === "playing") {
-          const finished = finishRoom(current, { now: clock() });
-          if (persistence) await persistence.finishMatchRecord({ matchId, room: finished, standings });
-          rooms.set(roomId, finished);
-          emitRoom(finished);
-        }
-        try { onMatchFinished(roomId, standings); } catch (error) {
-          reportCallbackError(error, "onMatchFinished", roomId);
-        }
-      },
-      error => {
-        cancelRoomFallbacks(roomId);
-        const pending = pendingActions.get(roomId);
-        if (pending) {
-          pendingActions.delete(roomId);
-          pending.reject(error);
-        }
-        try { onMatchError(roomId, error); } catch (callbackError) {
-          reportCallbackError(callbackError, "onMatchError", roomId);
-        }
+    completion.then(async standings => {
+      const current = rooms.get(roomId);
+      cancelRoomFallbacks(roomId);
+      if (current?.status === "playing") {
+        const finished = finishRoom(current, { now: clock() });
+        if (persistence) await persistence.finishMatchRecord({ matchId, room: finished, standings });
+        rooms.set(roomId, finished);
+        emitRoom(finished);
       }
-    );
+      try { onMatchFinished(roomId, standings); } catch (error) {
+        reportCallbackError(error, "onMatchFinished", roomId);
+      }
+    }).catch(error => {
+      cancelRoomFallbacks(roomId);
+      const pending = pendingActions.get(roomId);
+      if (pending) {
+        pendingActions.delete(roomId);
+        pending.reject(error);
+      }
+      try { onMatchError(roomId, error); } catch (callbackError) {
+        reportCallbackError(callbackError, "onMatchError", roomId);
+      }
+    });
 
     return { room: clone(next), matchStatus: match.getStatus() };
   }
