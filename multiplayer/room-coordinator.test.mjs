@@ -288,6 +288,15 @@ test("rehydrates a safe persisted match and resumes into the next player prompt"
       status: "running",
       historyComplete: true,
       actionHistory: source.getActionHistory(),
+    }, {
+      room: { ...room, roomId: "room-recovery-duplicate" },
+      matchId: "duplicate-room-match",
+      engineSnapshot: source.getSnapshot(),
+      pendingPrompt: null,
+      sequence: 1,
+      status: "running",
+      historyComplete: true,
+      actionHistory: source.getActionHistory(),
     }],
     abortMatchRecovery: async () => ({ ok: true }),
   };
@@ -296,8 +305,9 @@ test("rehydrates a safe persisted match and resumes into the next player prompt"
     onPrompt: (_roomId, prompt) => { observedPrompt = prompt; },
   });
   const result = await coordinator.recoverMatches();
-  assert.deepEqual(result, { loaded: 1, aborted: 0, skipped: 0 });
+  assert.deepEqual(result, { loaded: 1, aborted: 1, skipped: 0 });
   assert.equal(coordinator.getRoom("room-recovery").status, "playing");
+  assert.equal(coordinator.getRoomByCode("K7M4Q9").roomId, "room-recovery");
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(observedPrompt, "the restored engine should continue and request its next player choice");
   assert.equal(coordinator.getMatchView({
@@ -330,4 +340,33 @@ test("safely aborts a persisted match whose prompt cannot be reconstructed", asy
   const result = await coordinator.recoverMatches();
   assert.deepEqual(result, { loaded: 0, aborted: 1, skipped: 0 });
   assert.equal(abortReason, "unresolved-player-prompt");
+});
+
+
+test("aborts recovery records with no engine snapshot instead of creating a fresh game", async () => {
+  let reason = null;
+  const persistence = {
+    persistRoomState: async () => ({ ok: true }),
+    startMatchRecord: async () => "new-match",
+    setMatchPendingPrompt: async () => true,
+    commitMatchCheckpoint: async () => ({ ok: true, sequence: 2 }),
+    finishMatchRecord: async () => ({ ok: true }),
+    loadRecoverableMatches: async () => [{
+      matchId: "snapshotless-match",
+      status: "running",
+      historyComplete: true,
+      actionHistory: { version: 1, actions: [], nextPromptNumber: 1 },
+      engineSnapshot: null,
+      pendingPrompt: null,
+      sequence: 1,
+    }],
+    abortMatchRecovery: async (_matchId, why) => {
+      reason = why;
+      return { ok: true };
+    },
+  };
+  const coordinator = makeCoordinator({ persistence });
+  const result = await coordinator.recoverMatches();
+  assert.deepEqual(result, { loaded: 0, aborted: 1, skipped: 0 });
+  assert.equal(reason, "missing-engine-snapshot");
 });
