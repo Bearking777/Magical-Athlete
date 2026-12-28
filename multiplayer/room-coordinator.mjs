@@ -356,12 +356,17 @@ export function createRoomCoordinator({
       try { onMatchFinished(roomId, standings); } catch (error) {
         reportCallbackError(error, "onMatchFinished", roomId);
       }
-    }).catch(error => {
+    }).catch(async error => {
       cancelRoomFallbacks(roomId);
       const pending = pendingActions.get(roomId);
       if (pending) {
         pendingActions.delete(roomId);
         pending.reject(error);
+      }
+      if (persistence && matchId && typeof persistence.abortMatchRecovery === "function") {
+        try { await persistence.abortMatchRecovery(matchId, "runtime-match-failure"); } catch (abortError) {
+          reportCallbackError(abortError, "abortFailedMatch", roomId);
+        }
       }
       try { onMatchError(roomId, error); } catch (callbackError) {
         reportCallbackError(callbackError, "onMatchError", roomId);
