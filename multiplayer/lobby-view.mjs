@@ -254,7 +254,9 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {}, lo
           stats.append(list);
         }
         if (statsError) {
-          stats.append(element("p", statsError, "ma-multiplayer-error"));
+          const error = element("p", statsError, "ma-multiplayer-error");
+          error.setAttribute("role", "alert");
+          stats.append(error);
         }
         actionButton(stats, statsLoading ? "LOADING…" : statsLoaded ? "REFRESH STATS" : "LOAD STATS",
           refreshStats, statsLoading || state.connection !== "authenticated");
