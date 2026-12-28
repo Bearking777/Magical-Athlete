@@ -128,3 +128,50 @@ test("rejects malformed payloads before network access", async () => {
   }), /event with a valid type/);
   assert.equal(called, false);
 });
+test("creates a match atomically with its playing room state", async () => {
+  let request;
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_test",
+    fetchImpl: async (url, init) => {
+      request = { url, body: JSON.parse(init.body) };
+      return response(200, "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a");
+    },
+  });
+  const room = {
+    roomId: "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a",
+    code: "K7M4Q9",
+    hostPlayerId: action.playerId,
+    status: "playing",
+    stateVersion: 2,
+    players: [{ playerId: action.playerId, displayName: "Player", seat: 0,
+      ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null }],
+  };
+  const matchId = await persistence.startMatchRecord(room, 1);
+  assert.equal(matchId, "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a");
+  assert.match(request.url, /start_match_record_atomic$/);
+  assert.equal(request.body.p_status, undefined);
+  assert.equal(request.body.p_state_version, 2);
+  assert.equal(request.body.p_engine_state_version, 1);
+});
+
+test("finishes a match and persists player standings through the atomic lifecycle RPC", async () => {
+  let request;
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_test",
+    fetchImpl: async (url, init) => {
+      request = { url, body: JSON.parse(init.body) };
+      return response(200, { ok: true, result_count: 1 });
+    },
+  });
+  const standings = [{ player: 0, name: "Hunter", score: 12 }];
+  await persistence.finishMatchRecord({
+    matchId: "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a",
+    room: { status: "finished", stateVersion: 5, finishedAt: 1760000000000 },
+    standings,
+  });
+  assert.match(request.url, /finish_match_record_atomic$/);
+  assert.equal(request.body.p_state_version, 5);
+  assert.deepEqual(request.body.p_standings, standings);
+});
