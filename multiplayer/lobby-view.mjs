@@ -40,7 +40,7 @@ export function formatPromptChoice(prompt, choice) {
  * The host app supplies an authenticated controller and a mount element.
  * All server/user text is assigned through textContent (never HTML).
  */
-export function mountMultiplayerLobby({ root, controller, onError = () => {} }) {
+export function mountMultiplayerLobby({ root, controller, onError = () => {}, loadLeaderboard = null, loadMyStats = null }) {
   if (!root || typeof root.replaceChildren !== "function" ||
       typeof root.ownerDocument?.createElement !== "function") {
     throw new TypeError("A DOM root element is required.");
@@ -50,6 +50,8 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
     throw new TypeError("A subscribable multiplayer lobby controller is required.");
   }
   if (typeof onError !== "function") throw new TypeError("onError must be a function.");
+  if (loadLeaderboard !== null && typeof loadLeaderboard !== "function") throw new TypeError("loadLeaderboard must be a function.");
+  if (loadMyStats !== null && typeof loadMyStats !== "function") throw new TypeError("loadMyStats must be a function.");
 
   const doc = root.ownerDocument;
   if (doc.head && !doc.getElementById("ma-multiplayer-lobby-styles")) {
@@ -77,6 +79,13 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
   let displayName = "";
   let roomCode = "";
   let disposed = false;
+  let leaderboardRows = null;
+  let ownStats = null;
+  let statsError = null;
+  let statsLoading = false;
+  let statsLoaded = false;
+  let statsRequest = 0;
+  let statsIdentity = null;
 
   function element(tag, text, className) {
     const node = doc.createElement(tag);
@@ -115,6 +124,34 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
     block.append(element("h2", heading));
     parent.append(block);
     return block;
+  }
+
+  async function refreshStats() {
+    if (disposed || statsLoading || (!loadLeaderboard && !loadMyStats)) return;
+    if (controller.getState().connection !== "authenticated") return;
+    const request = ++statsRequest;
+    statsLoading = true;
+    statsError = null;
+    render(controller.getState());
+    try {
+      const [board, personal] = await Promise.all([
+        loadLeaderboard ? loadLeaderboard() : Promise.resolve(null),
+        loadMyStats ? loadMyStats() : Promise.resolve(null),
+      ]);
+      if (disposed || request !== statsRequest) return;
+      if (board !== null && !Array.isArray(board)) throw new TypeError("Leaderboard data is malformed.");
+      leaderboardRows = board;
+      ownStats = personal;
+      statsLoaded = true;
+    } catch (error) {
+      if (disposed || request !== statsRequest) return;
+      statsError = error instanceof Error ? error.message : "Could not load player statistics.";
+    } finally {
+      if (!disposed && request === statsRequest) {
+        statsLoading = false;
+        render(controller.getState());
+      }
+    }
   }
 
   function render(state) {
@@ -198,6 +235,32 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
           () => controller.respondToPrompt(choice), state.connection !== "authenticated");
       }
     }
+    if (loadLeaderboard || loadMyStats) {
+      const stats = section(shell, "Player statistics & leaderboard");
+      if (state.connection !== "authenticated") {
+        stats.append(element("p", "Sign in to view player statistics."));
+      } else {
+        if (ownStats) {
+          stats.append(element("p",
+            `Your record: ${ownStats.wins} wins / ${ownStats.matchesPlayed} matches · ${ownStats.totalPoints} points · average place ${ownStats.averageRank}`));
+        }
+        if (loadLeaderboard && Array.isArray(leaderboardRows)) {
+          const list = element("ol");
+          for (const entry of leaderboardRows) {
+            list.append(element("li",
+              `#${entry.rank} ${entry.displayName} — ${entry.wins} wins · ${entry.totalPoints} points`));
+          }
+          if (!leaderboardRows.length) list.append(element("li", "No completed matches yet."));
+          stats.append(list);
+        }
+        if (statsError) {
+          stats.append(element("p", statsError, "ma-multiplayer-error"));
+        }
+        actionButton(stats, statsLoading ? "LOADING…" : statsLoaded ? "REFRESH STATS" : "LOAD STATS",
+          refreshStats, statsLoading || state.connection !== "authenticated");
+      }
+    }
+
     if (state.matchStatus === "finished" && Array.isArray(state.standings)) {
       const results = section(shell, "Final standings");
       for (const standing of state.standings) {
@@ -207,12 +270,25 @@ export function mountMultiplayerLobby({ root, controller, onError = () => {} }) 
     root.replaceChildren(shell);
   }
 
-  const unsubscribe = controller.subscribe(render);
+  const unsubscribe = controller.subscribe(state => {
+    const identity = state.identity?.playerId ?? null;
+    if (identity !== statsIdentity) {
+      statsIdentity = identity;
+      leaderboardRows = null;
+      ownStats = null;
+      statsError = null;
+      statsLoaded = false;
+    }
+    render(state);
+    if (identity && state.connection === "authenticated" && !statsLoaded && !statsLoading &&
+        (loadLeaderboard || loadMyStats)) void refreshStats();
+  });
   return Object.freeze({
     render: () => render(controller.getState()),
     dispose() {
       if (disposed) return;
       disposed = true;
+      statsRequest++;
       unsubscribe();
       root.replaceChildren();
     },
