@@ -267,7 +267,7 @@ test("persists room and match lifecycle before publication and delays action ack
   assert.ok(prompt, "the prompt should only be sent after it is persisted");
   assert.ok(persistedRooms.some(item => item.status === "waiting" && item.version === 1));
   assert.ok(persistedRooms.some(item => item.status === "waiting" && item.version === 2));
-  assert.ok(persistedRooms.some(item => item.status === "playing" && item.version >= 4));
+  assert.ok(persistedRooms.some(item => item.status === "atomic-start:playing" && item.version >= 4));
   assert.ok(persistedPrompts.some(item => item.prompt.turnId === prompt.turnId));
 
   const activeSocket = prompt.playerId === "alice" ? host : guest;
