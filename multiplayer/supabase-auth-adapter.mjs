@@ -68,6 +68,9 @@ export function createSupabaseAuthAdapter({
   });
 }
 
-const adapter = createSupabaseAuthAdapter();
-export const verifyAccessToken = adapter.verifyAccessToken;
-export default adapter;
+let configuredAdapter;
+export async function verifyAccessToken(token) {
+  configuredAdapter ??= createSupabaseAuthAdapter();
+  return configuredAdapter.verifyAccessToken(token);
+}
+export default Object.freeze({ verifyAccessToken });
