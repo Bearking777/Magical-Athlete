@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/multiplayer-foundation
+      - work/production-host-bootstrap
   pull_request:
     branches:
       - main
