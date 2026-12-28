@@ -209,3 +209,14 @@ export function toPublicEngineSnapshot(snapshot) {
   const { rng, ...publicSnapshot } = clean;
   return publicSnapshot;
 }
+
+
+/**
+ * A persisted engine snapshot is resumable only at an explicit scheduler
+ * boundary. A mid-turn snapshot may contain partially applied powers/moves.
+ */
+export function isSafeExecutionCheckpoint(snapshot) {
+  const clean = validateSnapshot(snapshot);
+  return ["idle", "race-ready", "between-turns", "race-complete", "cup-complete"]
+    .includes(clean.execution.phase);
+}
