@@ -53,7 +53,7 @@ export async function createMagicalAthleteServer({
         service: "magical-athlete-multiplayer",
         operation,
         roomId: roomId ?? null,
-        message: error instanceof Error ? error.message : String(error),
+        errorName: error instanceof Error ? error.name : "UnknownError",
       };
       if (typeof logger.error === "function") logger.error(JSON.stringify(entry));
     },
