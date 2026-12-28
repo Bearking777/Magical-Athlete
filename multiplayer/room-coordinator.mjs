@@ -173,7 +173,7 @@ export function createRoomCoordinator({
         reportCallbackError(new Error("Fallback action ID generator returned an invalid ID."), "generateActionId", roomId);
         return;
       }
-      void Promise.resolve(submitActionInternal({
+      void Promise.resolve(submitAction({
         roomId,
         authenticatedPlayerId: playerId,
         allowDisconnected: true,
@@ -353,17 +353,19 @@ export function createRoomCoordinator({
 
     const completion = match.start();
     completion.then(async standings => {
-      const current = rooms.get(roomId);
       cancelRoomFallbacks(roomId);
-      if (current?.status === "playing") {
-        const finished = finishRoom(current, { now: clock() });
-        if (persistence) {
-          const result = await persistence.finishMatchRecord({ matchId, room: finished, standings });
-          if (!result || result.ok !== true) throw new Error("Durable match completion was rejected.");
+      await enqueueRoomCommand(roomId, async () => {
+        const current = rooms.get(roomId);
+        if (current?.status === "playing") {
+          const finished = finishRoom(current, { now: clock() });
+          if (persistence) {
+            const result = await persistence.finishMatchRecord({ matchId, room: finished, standings });
+            if (!result || result.ok !== true) throw new Error("Durable match completion was rejected.");
+          }
+          rooms.set(roomId, finished);
+          emitRoom(finished);
         }
-        rooms.set(roomId, finished);
-        emitRoom(finished);
-      }
+      });
       try { onMatchFinished(roomId, standings); } catch (error) {
         reportCallbackError(error, "onMatchFinished", roomId);
       }
