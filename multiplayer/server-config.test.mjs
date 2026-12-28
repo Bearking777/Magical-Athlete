@@ -71,3 +71,23 @@ test("rejects invalid ports and rate limits", () => {
   assert.throws(() => readServerConfig({ ...base, MAGICAL_ATHLETE_MAX_MESSAGES: "-1" }), /MAGICAL_ATHLETE_MAX_MESSAGES/);
   assert.throws(() => readServerConfig({ ...base, MAGICAL_ATHLETE_RATE_WINDOW_MS: "50" }), /MAGICAL_ATHLETE_RATE_WINDOW_MS/);
 });
+
+test("enables persistence only when both server-side Supabase values are present", () => {
+  const config = readServerConfig({
+    ...base,
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_server_only",
+  });
+  assert.equal(config.persistenceEnabled, true);
+  assert.equal("SUPABASE_SECRET_KEY" in config, false);
+  assert.equal(readServerConfig(base).persistenceEnabled, false);
+});
+
+test("rejects partial or insecure Supabase persistence configuration", () => {
+  assert.throws(() => readServerConfig({
+    ...base, SUPABASE_URL: "https://project.supabase.co",
+  }), /must be configured together/);
+  assert.throws(() => readServerConfig({
+    ...base, SUPABASE_URL: "http://project.supabase.co", SUPABASE_SECRET_KEY: "secret",
+  }), /HTTPS/);
+});
