@@ -448,7 +448,7 @@ test("acquires a fencing generation, renews it, and releases it on shutdown", as
   assert.deepEqual(recovered, { loaded: 1, aborted: 0, skipped: 0 });
   assert.deepEqual(calls.find(call => call[0] === "acquire"), ["acquire", "lease-match", "host-process-1", 30]);
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.ok(calls.some(call => call[0] === "prompt" && call[2] === "host-process-1" && call[3] === 9));
+  assert.ok(calls.some(call => call[0] === "prompt" && call[3] === "host-process-1" && call[4] === 9));
   assert.ok(scheduled.some(timer => timer.delay === 10000 && !timer.cancelled));
   const renewal = scheduled.find(timer => timer.delay === 10000 && !timer.cancelled);
   await renewal.callback();
