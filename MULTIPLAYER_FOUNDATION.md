@@ -14,8 +14,11 @@ order, seeded random generator, legal-action validation, dice, movement,
 powers, and scoring. Browsers send validated player intents and render
 server-approved snapshots/events.
 
-The original offline single-player path remains the default and does not
-require an account, network connection, or multiplayer configuration.
+The original offline single-player path remains the default. It uses the shared
+rules engine with the original local hooks and bot seats; it does not require an
+account, a running multiplayer host, or multiplayer configuration. The online
+entry point is omitted unless a trusted `wss://` URL and access-token provider
+are injected by the host application.
 
 ## Architecture
 
@@ -41,8 +44,13 @@ require an account, network connection, or multiplayer configuration.
 - [x] Add the authoritative hook adapter and four-race match runner.
 - [x] Add the browser WebSocket transport and synchronized client state.
 - [x] Add the accessible lobby, prompt UI, and lobby controller.
+- [x] Integrate the shared rules engine into the existing PixiJS HTML game.
+- [x] Preserve the original offline welcome screen, draft, local hooks, and bot
+  seats as the default path.
 - [x] Add the Online Multiplayer entry point; it stays hidden until the host
   injects a WSS URL and verified access-token provider.
+- [x] Add regression tests proving offline launch and overlay restoration do
+  not depend on multiplayer configuration.
 
 ### 2. Authoritative match coordination
 
@@ -161,4 +169,5 @@ security, performance, and health checks report no issues.
 The online system is a tested development foundation, not yet a public
 production release. Keep the multiplayer entry point hidden until a trusted
 host URL and authentication provider are configured. The offline single-player
-path remains available independently.
+path remains the default and is protected by dedicated integration regression
+tests. The original `main` branch is not modified by this development work.
