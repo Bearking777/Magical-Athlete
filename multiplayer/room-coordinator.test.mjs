@@ -255,7 +255,8 @@ test("rehydrates a safe persisted match and resumes it through cup completion", 
   let coordinator;
   let actionNumber = 0;
   let finish;
-  const finished = new Promise(resolve => { finish = resolve; });
+  let fail;
+  const finished = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   const playerIdsBySeat = ["user-a", "user-b", null, null];
   const source = createAuthoritativeMatch({
     roomId: "room-recovery",
@@ -310,9 +311,10 @@ test("rehydrates a safe persisted match and resumes it through cup completion", 
           turnId: prompt.turnId,
           value,
         }),
-      }));
+      }).catch(fail));
     },
     onMatchFinished: (roomId, standings) => finish({ roomId, standings }),
+    onMatchError: (_roomId, error) => fail(error),
   });
   const result = await coordinator.recoverMatches();
   assert.deepEqual(result, { loaded: 1, aborted: 0, skipped: 0 });
