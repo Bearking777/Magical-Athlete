@@ -58,6 +58,8 @@ export function createPlayerStatsClient({
       throw new Error("Sign in before loading player statistics.");
     }
     const response = await fetchImpl(`${baseUrl}/rest/v1/${path}`, {
+      cache: "no-store",
+      redirect: "error",
       ...init,
       headers: {
         apikey: publishableKey,
