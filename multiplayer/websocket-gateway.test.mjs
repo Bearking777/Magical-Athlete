@@ -41,7 +41,7 @@ class FakeWebSocketServer extends EventEmitter {
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function makeGateway() {
+function makeGateway({ persistence = null } = {}) {
   let roomCode = 0;
   let roomId = 0;
   return createWebSocketGateway({
@@ -57,6 +57,7 @@ function makeGateway() {
       generateRoomCode: () => ["K7M4Q9", "R8T2V6"][roomCode++],
       generateRoomId: () => `gateway-room-${++roomId}`,
       generateSeed: () => "gateway-test-seed",
+      persistence,
     },
   });
 }
@@ -208,5 +209,93 @@ test("rate limits noisy sockets and closes them with policy code", async () => {
   assert.equal(socket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "RATE_LIMITED");
   assert.equal(socket.readyState, 3);
   now += 10001;
+  gateway.close();
+});
+test("persists room and match lifecycle before publication and delays action ack until checkpoint", async () => {
+  let sequence = 0;
+  let releaseActionCheckpoint;
+  let signalActionCheckpoint;
+  const actionCheckpointStarted = new Promise(resolve => { signalActionCheckpoint = resolve; });
+  const actionCheckpointGate = new Promise(resolve => { releaseActionCheckpoint = resolve; });
+  const persistedRooms = [];
+  const persistedPrompts = [];
+  const persistedActions = [];
+  const persistence = {
+    async persistRoomState(room) {
+      persistedRooms.push({ status: room.status, version: room.stateVersion });
+      return { ok: true };
+    },
+    async startMatchRecord(room) {
+      persistedRooms.push({ status: "atomic-start:" + room.status, version: room.stateVersion });
+      return "match-persistence-test";
+    },
+    async setMatchPendingPrompt(matchId, prompt) {
+      persistedPrompts.push({ matchId, prompt });
+      return true;
+    },
+    async commitMatchCheckpoint(checkpoint) {
+      if (checkpoint.action) {
+        persistedActions.push(checkpoint.action);
+        signalActionCheckpoint();
+        await actionCheckpointGate;
+      }
+      return { ok: true, sequence: ++sequence };
+    },
+    async finishMatchRecord() { return { ok: true }; },
+  };
+  const gateway = makeGateway({ persistence });
+  const host = gateway.webSocketServer.connect();
+  const guest = gateway.webSocketServer.connect();
+  authenticate(host, "alice");
+  authenticate(guest, "bob");
+  await tick();
+
+  host.receive(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName: "Alice" }, "create");
+  await tick();
+  const room = host.latest(SERVER_MESSAGE_TYPES.ROOM_STATE).payload.room;
+  guest.receive(CLIENT_MESSAGE_TYPES.ROOM_JOIN, { code: room.code, displayName: "Bob" }, "join");
+  await tick();
+  host.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
+  guest.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
+  await tick();
+  host.receive(CLIENT_MESSAGE_TYPES.ROOM_START, {}, "start");
+  await tick();
+  await tick();
+
+  const prompt = host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt ??
+    guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt;
+  assert.ok(prompt, "the prompt should only be sent after it is persisted");
+  assert.ok(persistedRooms.some(item => item.status === "waiting" && item.version === 1));
+  assert.ok(persistedRooms.some(item => item.status === "waiting" && item.version === 2));
+  assert.ok(persistedRooms.some(item => item.status === "playing" && item.version >= 4));
+  assert.ok(persistedPrompts.some(item => item.prompt.turnId === prompt.turnId));
+
+  const activeSocket = prompt.playerId === "alice" ? host : guest;
+  activeSocket.receive(CLIENT_MESSAGE_TYPES.MATCH_ACTION, {
+    action: {
+      version: 1,
+      actionId: "durable-action-1",
+      type: prompt.type,
+      playerId: "forged",
+      turnId: prompt.turnId,
+      value: prompt.allowedChoices[0],
+    },
+  }, "durable-action");
+  await actionCheckpointStarted;
+  await tick();
+  assert.equal(activeSocket.messages(SERVER_MESSAGE_TYPES.PONG)
+    .some(message => message.requestId === "durable-action"), false,
+  "the gateway must not acknowledge before the database checkpoint resolves");
+
+  releaseActionCheckpoint();
+  await tick();
+  await tick();
+  assert.equal(persistedActions.length, 1);
+  assert.equal(persistedActions[0].playerId, prompt.playerId);
+  assert.equal(activeSocket.latest(SERVER_MESSAGE_TYPES.PONG).payload.accepted, true);
+
+  gateway.coordinator.closeMatch(room.roomId, "test cleanup");
+  host.close();
+  guest.close();
   gateway.close();
 });
