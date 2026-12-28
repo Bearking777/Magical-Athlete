@@ -202,3 +202,29 @@ first resulting event and private engine checkpoint. The server acknowledges
 the action only after that transaction commits. Remaining work is validated
 engine + pending-input restoration, startup recovery, and multi-process
 coordination.
+
+
+The host expects `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (or the legacy\n`SUPABASE_SERVICE_ROLE_KEY`) on the server only. The publishable key is used\nby the browser authentication adapter; the secret key is never returned to\nthe client.
+
+For the in-game stats panel, the host page may also inject a
+`statsClient` created with `createPlayerStatsClient()`, or supply
+`loadLeaderboard` and `loadMyStats` callbacks. The browser client uses only
+the Supabase publishable key plus the current user's access token; never pass
+the server secret key into the browser. Example:
+
+```js
+import { createPlayerStatsClient } from "./player-stats-client.mjs";
+
+const statsClient = createPlayerStatsClient({
+  supabaseUrl: SUPABASE_URL,
+  publishableKey: SUPABASE_PUBLISHABLE_KEY,
+  getAccessToken: () => supabase.auth.getSession().then(
+    ({ data }) => data.session?.access_token
+  ),
+});
+window.MAGICAL_ATHLETE_MULTIPLAYER = {
+  url: MULTIPLAYER_WEBSOCKET_URL,
+  getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token,
+  statsClient,
+};
+```
