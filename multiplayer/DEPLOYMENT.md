@@ -137,16 +137,19 @@ configured. The live coordinator still keeps the active engine and room
 objects in memory while a host process is running. Reconnect reservations
 are stored in room state, but are not rehydrated after a process restart.
 The engine persists a cup-level scheduler phase and turn cursor in private
-checkpoints. The authoritative match can now be constructed from a validated
-engine snapshot and action-history snapshot, and it resumes from safe points
+checkpoints. Accepted action receipts now retain their canonical action payload,
+and a service-role-only RPC can load active room state, the latest engine
+snapshot, pending prompt, sequence, and ordered action history. The authoritative
+match can be constructed from a validated engine snapshot and action-history
+snapshot, and it resumes from safe points
 such as draft-complete, race-selection (only when no prompt is pending),
 race-ready, between-turns, race-advancing, and race-complete. A deterministic
 restart test interrupts a bot-only cup after a committed turn checkpoint and
 verifies that the resumed standings match an uninterrupted run. This is a
 recovery primitive, not yet automatic server-start recovery: pending private
-prompts are deliberately rejected, draft-internal checkpoints are not
-resumable, timers are not reconstructed, and room/match lifecycle hydration
-is not yet connected. A saved board snapshot and restored action receipts alone
+prompts are deliberately rejected, legacy receipts without action payloads are
+not history-complete, draft-internal checkpoints are not resumable, timers are
+not reconstructed, and room/match lifecycle hydration is not yet connected. A saved board snapshot and restored action receipts alone
 do not make crash recovery safe.
 
 Before public launch, the next backend milestones are:
