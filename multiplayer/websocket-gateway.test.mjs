@@ -324,3 +324,27 @@ test("persists room and match lifecycle before publication and delays action ack
   guest.close();
   gateway.close();
 });
+test("returns a generic persistence error without leaking database details", async () => {
+  const secretDetail = "internal database connection detail";
+  const persistence = {
+    async persistRoomState() {
+      const error = new Error(secretDetail);
+      error.name = "SupabasePersistenceError";
+      throw error;
+    },
+    async startMatchRecord() { throw new Error("unused"); },
+    async setMatchPendingPrompt() { return true; },
+    async commitMatchCheckpoint() { return { ok: true, sequence: 1 }; },
+    async finishMatchRecord() { return { ok: true }; },
+  };
+  const gateway = makeGateway({ persistence });
+  const socket = gateway.webSocketServer.connect();
+  authenticate(socket, "alice");
+  await tick();
+  socket.receive(CLIENT_MESSAGE_TYPES.ROOM_CREATE, { displayName: "Alice" }, "create-fails");
+  await waitFor(() => socket.latest(SERVER_MESSAGE_TYPES.ERROR), "Persistence failure was not returned.");
+  const error = socket.latest(SERVER_MESSAGE_TYPES.ERROR);
+  assert.equal(error.payload.code, "PERSISTENCE_UNAVAILABLE");
+  assert.doesNotMatch(error.payload.message, /internal database connection detail/);
+  gateway.close();
+});
