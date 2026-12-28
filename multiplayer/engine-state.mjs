@@ -86,6 +86,19 @@ function validateSnapshot(snapshot) {
     throw new TypeError("Engine counters or race status are malformed.");
   }
 
+  const execution = snapshot.execution === undefined
+    ? { phase: "idle", raceIndex: null, nextSeat: null, turnNumber: 0, activeRacerId: null }
+    : snapshot.execution;
+  const validPhases = new Set(["idle","drafting","race-ready","turn-running","between-turns","race-finishing","race-complete","cup-complete"]);
+  if (!execution || typeof execution !== "object" || Array.isArray(execution) ||
+      !validPhases.has(execution.phase) ||
+      !(execution.raceIndex === null || isInt(execution.raceIndex,0,3)) ||
+      !(execution.nextSeat === null || isInt(execution.nextSeat,0,3)) ||
+      !isInt(execution.turnNumber,0,1000000) ||
+      !(execution.activeRacerId === null || (typeof execution.activeRacerId === "string" && RACER_IDS.has(execution.activeRacerId))) ||
+      (execution.phase === "turn-running") !== (execution.activeRacerId !== null)) {
+    throw new TypeError("Engine execution cursor is malformed.");
+  }
   const racers = copyRacers(snapshot.racers);
   if (!Array.isArray(snapshot.finishedIds) ||
       snapshot.finishedIds.some(id => typeof id !== "string") ||
@@ -118,6 +131,7 @@ function validateSnapshot(snapshot) {
     duelsThisTurn: snapshot.duelsThisTurn,
     leftover: snapshot.leftover,
     rng: copyRngSnapshot(snapshot.rng),
+    execution: { ...execution },
   };
 }
 
@@ -144,6 +158,7 @@ export function serializeEngineState(engine, { includeLog = true } = {}) {
     duelsThisTurn: engine.duelsThisTurn,
     leftover: engine.leftover ?? null,
     rng: engine.rng ? engine.rng.snapshot() : null,
+    execution: engine.execution ?? { phase: "idle", raceIndex: null, nextSeat: null, turnNumber: 0, activeRacerId: null },
   };
   return validateSnapshot(snapshot);
 }
@@ -165,6 +180,7 @@ export function restoreEngineState(engine, snapshot) {
   }
 
   if (clean.rng) engine.rng.restore(clean.rng);
+  engine.execution = { ...clean.execution };
 
   engine.scores = clean.scores;
   engine.teams = clean.teams;
