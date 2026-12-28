@@ -53,3 +53,58 @@ test("refuses to start when the auth adapter has no verifier", async () => {
     /must export verifyAccessToken/,
   );
 });
+
+
+test("does not return a persistent server until startup recovery has completed", async () => {
+  let recoveryLoaded = false;
+  const persistentEnv = {
+    ...env,
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_test",
+  };
+  const app = await createMagicalAthleteServer({
+    env: persistentEnv,
+    WebSocketServerImpl: FakeWebSocketServer,
+    loadAuthModule: async () => ({ verifyAccessToken: async () => null }),
+    createPersistence: () => ({
+      persistRoomState: async () => ({ ok: true }),
+      startMatchRecord: async () => "match",
+      setMatchPendingPrompt: async () => true,
+      commitMatchCheckpoint: async () => ({ ok: true, sequence: 1 }),
+      finishMatchRecord: async () => ({ ok: true }),
+      loadRecoverableMatches: async () => {
+        await new Promise(resolve => setImmediate(resolve));
+        recoveryLoaded = true;
+        return [];
+      },
+      abortMatchRecovery: async () => ({ ok: true }),
+    }),
+    logger: { error() {} },
+  });
+  assert.equal(recoveryLoaded, true);
+  assert.deepEqual(app.recovery, { loaded: 0, aborted: 0, skipped: 0 });
+  await app.close();
+});
+
+test("fails server startup when durable recovery state cannot be loaded", async () => {
+  const persistentEnv = {
+    ...env,
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_test",
+  };
+  await assert.rejects(createMagicalAthleteServer({
+    env: persistentEnv,
+    WebSocketServerImpl: FakeWebSocketServer,
+    loadAuthModule: async () => ({ verifyAccessToken: async () => null }),
+    createPersistence: () => ({
+      persistRoomState: async () => ({ ok: true }),
+      startMatchRecord: async () => "match",
+      setMatchPendingPrompt: async () => true,
+      commitMatchCheckpoint: async () => ({ ok: true, sequence: 1 }),
+      finishMatchRecord: async () => ({ ok: true }),
+      loadRecoverableMatches: async () => { throw new Error("database unavailable"); },
+      abortMatchRecovery: async () => ({ ok: true }),
+    }),
+    logger: { error() {} },
+  }), /database unavailable/);
+});
