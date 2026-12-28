@@ -1,3 +1,4 @@
+import { Engine } from "./engine.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SeededRng } from "./seeded-rng.mjs";
@@ -127,4 +128,36 @@ test("rejects malformed execution cursors before restoring engine state", () => 
     execution: { phase: "turn-running", raceIndex: 1, nextSeat: 9, turnNumber: -1, activeRacerId: null },
   }), /execution cursor is malformed/);
   assert.deepEqual(target.rng.snapshot(), before);
+});
+
+
+test("race scheduler resumes from the saved next seat and turn number", async () => {
+  const engine = new Engine({
+    event: async () => {},
+    say: () => {},
+    wait: async () => {},
+    random: () => 0.5,
+  });
+  engine.raceIndex = 2;
+  engine.racers = [
+    { id: "hare", owner: 0, pos: 4, tripped: false, finished: false, eliminated: false, place: 0 },
+    { id: "legs", owner: 1, pos: 6, tripped: false, finished: false, eliminated: false, place: 0 },
+    { id: "rocket", owner: 2, pos: 8, tripped: false, finished: false, eliminated: false, place: 0 },
+    { id: "banana", owner: 3, pos: 10, tripped: false, finished: false, eliminated: false, place: 0 },
+  ];
+  engine.execution = {
+    phase: "between-turns", raceIndex: 2, nextSeat: 3,
+    turnNumber: 11, activeRacerId: null,
+  };
+  const turns = [];
+  engine.takeTurn = async racer => {
+    turns.push(racer.owner);
+    engine.raceOver = true;
+  };
+
+  await engine.runRace();
+
+  assert.deepEqual(turns, [3]);
+  assert.equal(engine.execution.phase, "race-complete");
+  assert.equal(engine.execution.turnNumber, 12);
 });
