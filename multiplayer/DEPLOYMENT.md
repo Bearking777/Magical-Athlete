@@ -60,7 +60,10 @@ sent to the active player. Every engine event is committed with its private
 engine snapshot and pending prompt; a newly accepted player action is included
 as an idempotency receipt in the same transaction. The gateway waits for that
 checkpoint before acknowledging the action. Match completion and player
-results are persisted atomically.
+results are persisted atomically. Room commands are serialized per room so
+concurrent ready/disconnect/reconnect transitions cannot overwrite one
+another's state version. Database errors are logged server-side and returned
+to clients as generic persistence failures without exposing database details.
 
 If persistence is not configured, the host retains its in-memory development
 mode. A persistence failure is fail-closed: the engine stops rather than
@@ -77,6 +80,7 @@ Example:
 MAGICAL_ATHLETE_AUTH_MODULE=file:///opt/app/multiplayer/supabase-auth-adapter.mjs \
 SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co \
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME \
+SUPABASE_SECRET_KEY=sb_secret_REPLACE_ME \
 MAGICAL_ATHLETE_ALLOWED_ORIGINS=https://your-game-domain.example \
 NODE_ENV=production npm start
 ```
@@ -125,11 +129,16 @@ socket identity, and sends private prompts only to their intended player.
 
 ## Current production boundary
 
-The runnable host and Supabase Auth adapter are implemented, but the system is
-not yet a public production release. Room/match state, reconnect reservations,
-and duplicate-action history remain in memory. The current match engine does
-not expose a validated state-restoration constructor, so simply saving JSON
-snapshots would not make process-restart recovery safe or correct.
+The runnable host, Supabase Auth adapter, and live persistence integration
+are implemented, but the system is not yet a public production release. Room
+states, match snapshots, ordered events, pending prompts, accepted action
+receipts, and match results are written to Supabase when persistence is
+configured. The live coordinator still keeps the active engine and room
+objects in memory while a host process is running. Reconnect reservations
+are stored in room state, but are not rehydrated after a process restart.
+The engine does not yet expose a validated full-match restoration lifecycle
+for RNG, pending broker input, timers, and action history; saved snapshots
+alone do not make crash recovery safe.
 
 Before public launch, the next backend milestones are:
 
@@ -157,8 +166,9 @@ The offline single-player path remains independent of this server setup.
 The applied migrations are tracked under `supabase/migrations/` using the
 versions reported by Supabase: the initial schema, private-schema hardening,
 trusted server RPCs (two identical recorded applications), RPC input
-validation hardening, room state compare-and-swap, and protocol-compatible
-action ID receipts. The action receipt column accepts the wire protocol's
+validation hardening, room state compare-and-swap, protocol-compatible
+action ID receipts, atomic match lifecycle operations, and waiting-room host
+transfer support. The action receipt column accepts the wire protocol's
 opaque 1–128 character action IDs rather than requiring UUID-shaped IDs.
 
 It creates:
@@ -169,9 +179,11 @@ It creates:
   results. The schema is unavailable to `anon` and `authenticated`; only the
   trusted server role receives access.
 
-This is the database foundation, not a claim that multiplayer persistence is
-already active. The current coordinator still runs in memory. Before enabling
-persistent matches, implement and test a server-side transaction boundary that
-records accepted actions, state checkpoints, and events atomically; then add
-validated engine + pending-input restoration and startup recovery. Do not
-acknowledge an action to a client before the durable transaction commits.
+The coordinator now uses these RPCs when server persistence credentials
+are configured. Room state transitions are persisted before publication;
+match start and completion are atomic with their room lifecycle updates; and
+each accepted action is stored as a receipt in the same transaction as its
+first resulting event and private engine checkpoint. The server acknowledges
+the action only after that transaction commits. Remaining work is validated
+engine + pending-input restoration, startup recovery, and multi-process
+coordination.
