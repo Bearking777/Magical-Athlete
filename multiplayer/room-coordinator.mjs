@@ -89,7 +89,11 @@ export function createRoomCoordinator({
   }
 
   async function persistRoom(room) {
-    if (persistence) await persistence.persistRoomState(room);
+    if (!persistence) return;
+    const result = await persistence.persistRoomState(room);
+    if (!result || result.ok !== true) {
+      throw new Error("Durable room state write was rejected.");
+    }
   }
 
   function reportCallbackError(error, callbackName, roomId) {
@@ -341,7 +345,10 @@ export function createRoomCoordinator({
       cancelRoomFallbacks(roomId);
       if (current?.status === "playing") {
         const finished = finishRoom(current, { now: clock() });
-        if (persistence) await persistence.finishMatchRecord({ matchId, room: finished, standings });
+        if (persistence) {
+          const result = await persistence.finishMatchRecord({ matchId, room: finished, standings });
+          if (!result || result.ok !== true) throw new Error("Durable match completion was rejected.");
+        }
         rooms.set(roomId, finished);
         emitRoom(finished);
       }
@@ -423,13 +430,13 @@ export function createRoomCoordinator({
 
   async function reconnect({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
-    cancelFallback(roomId, authenticatedPlayerId);
     const next = reconnectPlayerState(room, {
       playerId: authenticatedPlayerId,
       authorizedPlayerId: authenticatedPlayerId,
       now: clock(),
     });
     await persistRoom(next);
+    cancelFallback(roomId, authenticatedPlayerId);
     rooms.set(roomId, next);
     emitRoom(next);
     return getMatchView({ roomId, authenticatedPlayerId });
