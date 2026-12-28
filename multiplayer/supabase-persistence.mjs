@@ -19,6 +19,19 @@ function positiveInteger(value, name) {
   return value;
 }
 
+function leaseOwnerValue(value) {
+  const owner = required(value, "leaseOwner");
+  if (owner.length > 128) throw new TypeError("leaseOwner must be at most 128 characters.");
+  return owner;
+}
+
+function leaseTtl(value) {
+  if (!Number.isSafeInteger(value) || value < 10 || value > 120) {
+    throw new TypeError("ttlSeconds must be between 10 and 120.");
+  }
+  return value;
+}
+
 function required(value, name) {
   if (typeof value !== "string" || !value.trim()) {
     throw new TypeError(name + " must be a non-empty string.");
@@ -169,7 +182,7 @@ export function createSupabasePersistence({
         p_state_version: args.p_state_version,
         p_members: args.p_members,
         p_engine_state_version: engineStateVersion,
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
       });
     },
 
@@ -223,7 +236,7 @@ export function createSupabasePersistence({
       return rpc(RPC.acquireLease, {
         p_match_id: required(matchId, "matchId"),
         p_lease_owner: required(leaseOwner, "leaseOwner"),
-        p_ttl_seconds: positiveInteger(ttlSeconds, "ttlSeconds"),
+        p_ttl_seconds: leaseTtl(ttlSeconds),
       });
     },
 
