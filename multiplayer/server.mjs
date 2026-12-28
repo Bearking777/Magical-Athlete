@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 import { createWebSocketGateway } from "./websocket-gateway.mjs";
@@ -69,12 +70,72 @@ export async function createMagicalAthleteServer({
     },
   });
 
-  const recovery = await gateway.coordinator.recoverMatches();
-  if (recovery.skipped > 0) {
-    throw new Error("An active match is leased by another host. Multi-host room routing is not enabled.");
+  const hostLeaseOwner = randomUUID();
+  const hostLeaseEnabled = !!persistence &&
+    typeof persistence.acquireHostLease === "function" &&
+    typeof persistence.renewHostLease === "function" &&
+    typeof persistence.releaseHostLease === "function";
+  let hostLeaseGeneration = null;
+  if (hostLeaseEnabled) {
+    const lease = await persistence.acquireHostLease(hostLeaseOwner, 30);
+    if (!lease || lease.ok !== true || !Number.isSafeInteger(lease.leaseGeneration) || lease.leaseGeneration < 1) {
+      gateway.close();
+      throw new Error("Another multiplayer host process already holds the singleton host lease.");
+    }
+    hostLeaseGeneration = lease.leaseGeneration;
   }
 
-  let closing = false;
+  let recovery;
+  try {
+    recovery = await gateway.coordinator.recoverMatches();
+    if (recovery.skipped > 0) {
+      throw new Error("An active match is leased by another host. Multi-host room routing is not enabled.");
+    }
+  } catch (error) {
+    if (hostLeaseGeneration !== null) {
+      try { await persistence.releaseHostLease(hostLeaseOwner, hostLeaseGeneration); } catch { /* startup already failed */ }
+    }
+    gateway.close();
+    throw error;
+  }
+
+  let hostLeaseTimer = null;
+  let closePromise = null;
+  function closeServer() {
+    if (closePromise) return closePromise;
+    closePromise = new Promise((resolve, reject) => {
+      if (hostLeaseTimer !== null) clearInterval(hostLeaseTimer);
+      gateway.close(() => {
+        gateway.coordinator.stopLeaseRenewals().then(async () => {
+          if (hostLeaseGeneration !== null) {
+            await persistence.releaseHostLease(hostLeaseOwner, hostLeaseGeneration);
+            hostLeaseGeneration = null;
+          }
+          if (!server.listening) return resolve();
+          server.close(error => error ? reject(error) : resolve());
+        }).catch(reject);
+      });
+    });
+    return closePromise;
+  }
+
+  if (hostLeaseGeneration !== null) {
+    hostLeaseTimer = setInterval(async () => {
+      if (closePromise) return;
+      try {
+        const renewed = await persistence.renewHostLease(hostLeaseOwner, hostLeaseGeneration, 30);
+        if (renewed !== true) throw new Error("Singleton host ownership lease was lost.");
+      } catch (error) {
+        if (typeof logger.error === "function") logger.error(JSON.stringify({
+          level: "error", service: "magical-athlete-multiplayer",
+          operation: "renewHostLease", errorName: error instanceof Error ? error.name : "UnknownError",
+        }));
+        void closeServer().catch(() => {});
+      }
+    }, 10000);
+    hostLeaseTimer.unref?.();
+  }
+
   return Object.freeze({
     server,
     gateway,
@@ -90,18 +151,7 @@ export async function createMagicalAthleteServer({
         server.listen(config.port);
       });
     },
-    close() {
-      if (closing) return Promise.resolve();
-      closing = true;
-      return new Promise((resolve, reject) => {
-        gateway.close(() => {
-          gateway.coordinator.stopLeaseRenewals().then(() => {
-            if (!server.listening) return resolve();
-            server.close(error => error ? reject(error) : resolve());
-          }, reject);
-        });
-      });
-    },
+    close: closeServer,
   });
 }
 
