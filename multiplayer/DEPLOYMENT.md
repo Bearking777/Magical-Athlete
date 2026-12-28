@@ -167,9 +167,9 @@ Before public launch, the remaining backend and release milestones are:
 - Deploy the Node host behind a production WSS endpoint and configure exact
   HTTPS origin allowlists, TLS, backups, rate limits, and monitoring.
 - Add cross-host room routing/affinity and shared room-command coordination.
-  Per-match leases and fencing generations prevent two hosts from mutating the
-  same match, but the service remains intentionally single-process until room
-  ownership and client routing are coordinated across instances.
+  The singleton host lease and per-match fencing generations prevent concurrent
+  host execution, but the service remains intentionally single-process until
+  room ownership and client routing are coordinated across instances.
 - Add abandoned-room cleanup and retention policies.
 - Simulate two, three, and four real browser clients on separate devices;
   complete mobile Safari and desktop browser QA.
