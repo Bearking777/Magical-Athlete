@@ -42,7 +42,7 @@ export function createPlayerStatsClient({
   if (typeof supabaseUrl !== "string" || !/^https:\/\//.test(supabaseUrl)) {
     throw new TypeError("An HTTPS Supabase project URL is required.");
   }
-  if (typeof publishableKey !== "string" || !publishableKey.trim()) {
+  if (typeof publishableKey !== "string" || !publishableKey.trim() || publishableKey.startsWith("sb_secret_")) {
     throw new TypeError("A Supabase publishable key is required.");
   }
   if (typeof getAccessToken !== "function") {
