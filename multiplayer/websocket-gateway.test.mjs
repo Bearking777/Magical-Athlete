@@ -164,6 +164,7 @@ test("configures payload limits and optional origin allowlisting", () => {
     authenticateAccessToken: async () => ({ id: "p1" }),
     allowedOrigins: ["https://game.example"],
   });
+  assert.equal(gateway.webSocketServer.options.path, "/multiplayer");
   assert.equal(gateway.webSocketServer.options.maxPayload, 16 * 1024);
   assert.equal(gateway.webSocketServer.options.perMessageDeflate, false);
   let accepted;
@@ -178,6 +179,15 @@ test("configures payload limits and optional origin allowlisting", () => {
   );
   assert.deepEqual(accepted, { ok: false, status: 403 });
   gateway.close();
+});
+
+test("rejects an unsafe WebSocket path", () => {
+  assert.throws(() => createWebSocketGateway({
+    server: {},
+    WebSocketServer: FakeWebSocketServer,
+    authenticateAccessToken: async () => ({ id: "p1" }),
+    path: "/multiplayer?token=secret",
+  }), /absolute WebSocket pathname/);
 });
 
 test("rate limits noisy sockets and closes them with policy code", async () => {
