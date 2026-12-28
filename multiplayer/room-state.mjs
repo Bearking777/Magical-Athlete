@@ -239,3 +239,19 @@ export function finishRoom(room, { now }) {
   next.updatedAt = now;
   return assertRoom(next);
 }
+
+
+/** Validate and detach a private room restored from trusted persistence. */
+export function restoreRoomState(room) {
+  assertRoom(room);
+  if (typeof room.roomId !== "string" || !room.roomId.trim() ||
+      typeof room.code !== "string" || !ROOM_CODE_PATTERN.test(room.code) ||
+      typeof room.hostPlayerId !== "string" || !Number.isSafeInteger(room.createdAt) ||
+      !Number.isSafeInteger(room.updatedAt)) {
+    throw new TypeError("Persisted room identity or timestamps are malformed.");
+  }
+  return {
+    ...room,
+    players: room.players.map(player => ({ ...player })),
+  };
+}
