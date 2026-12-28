@@ -106,3 +106,20 @@ test("does not accept actions before start or after completion", async () => {
   assert.equal(standings.length, 4);
   assert.equal(match.submitAction({}).code, "MATCH_NOT_RUNNING");
 });
+test("fails the match instead of advancing when a durable snapshot checkpoint fails", async () => {
+  let checkpointCalls = 0;
+  const match = createAuthoritativeMatch({
+    roomId: "room-checkpoint-failure",
+    playerIdsBySeat: [null, null, null, null],
+    seed: "checkpoint-failure-seed",
+    onSnapshot: async () => {
+      checkpointCalls++;
+      throw new Error("database unavailable");
+    },
+  });
+
+  await assert.rejects(match.start(), /database unavailable/);
+  assert.equal(checkpointCalls, 1);
+  assert.equal(match.getStatus(), "failed");
+  assert.match(match.getFailure().message, /database unavailable/);
+});
