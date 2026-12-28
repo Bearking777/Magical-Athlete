@@ -77,6 +77,26 @@ export type Database = {
         }
         Returns: Json
       }
+      get_my_player_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          average_rank: number
+          matches_played: number
+          total_points: number
+          wins: number
+        }[]
+      }
+      get_player_leaderboard: {
+        Args: { p_limit?: number }
+        Returns: {
+          average_rank: number
+          display_name: string
+          leaderboard_rank: number
+          matches_played: number
+          total_points: number
+          wins: number
+        }[]
+      }
       load_recoverable_matches: {
         Args: Record<PropertyKey, never>
         Returns: Json
