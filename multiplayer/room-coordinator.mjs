@@ -315,10 +315,6 @@ export function createRoomCoordinator({
         throw new Error("Supabase did not return a match ID.");
       }
     }
-    rooms.set(roomId, next);
-    matches.set(roomId, match);
-    emitRoom(next);
-
     if (persistence) {
       const initial = await persistence.commitMatchCheckpoint({
         matchId,
@@ -332,6 +328,12 @@ export function createRoomCoordinator({
       }
       expectedSequence = initial.sequence;
     }
+
+    // Publish the playing room only after both the match record and its first
+    // private engine checkpoint have committed.
+    rooms.set(roomId, next);
+    matches.set(roomId, match);
+    emitRoom(next);
 
     const completion = match.start();
     completion.then(async standings => {
