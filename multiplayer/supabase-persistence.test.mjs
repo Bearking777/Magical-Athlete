@@ -196,3 +196,22 @@ test("loads server-only recoverable match state through the recovery RPC", async
   assert.equal(request.headers.apikey, "sb_secret_test");
   assert.equal("authorization" in request.headers, false);
 });
+
+
+test("aborts unrecoverable matches through the server-only lifecycle RPC", async () => {
+  let request;
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_test",
+    fetchImpl: async (url, init) => {
+      request = { url, body: JSON.parse(init.body), headers: init.headers };
+      return response(200, { ok: true, match_id: "match-1" });
+    },
+  });
+  const result = await persistence.abortMatchRecovery("match-1", "unresolved-player-prompt");
+  assert.deepEqual(result, { ok: true, match_id: "match-1" });
+  assert.match(request.url, /abort_unrecoverable_match$/);
+  assert.deepEqual(request.body, { p_match_id: "match-1", p_reason: "unresolved-player-prompt" });
+  assert.equal(request.headers.apikey, "sb_secret_test");
+  assert.equal("authorization" in request.headers, false);
+});
