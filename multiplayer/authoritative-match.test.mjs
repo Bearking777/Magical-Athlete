@@ -172,3 +172,58 @@ test("restores duplicate-action history before the authoritative match starts", 
   await assert.rejects(completion, /test cleanup/);
   assert.throws(() => target.restoreActionHistory({ version: 1, actions: [] }), /before the match starts/);
 });
+
+
+test("resumes a restored authoritative cup from a committed between-turns checkpoint", async () => {
+  let savedSnapshot;
+  let savedHistory;
+  const seed = "restart-cursor-determinism";
+  const interrupted = createAuthoritativeMatch({
+    roomId: "room-recovery-interrupted",
+    playerIdsBySeat: [null, null, null, null],
+    seed,
+    onSnapshot(snapshot, event, serverSnapshot) {
+      if (!savedSnapshot && serverSnapshot.execution.phase === "between-turns") {
+        savedSnapshot = serverSnapshot;
+        throw new Error("simulated process loss after durable checkpoint");
+      }
+    },
+  });
+  await assert.rejects(interrupted.start(), /simulated process loss/);
+  savedHistory = interrupted.getActionHistory();
+  assert.ok(savedSnapshot);
+  assert.equal(savedSnapshot.execution.phase, "between-turns");
+
+  const resumed = createAuthoritativeMatch({
+    roomId: "room-recovery-resumed",
+    playerIdsBySeat: [null, null, null, null],
+    seed,
+    recoverySnapshot: savedSnapshot,
+    actionHistory: savedHistory,
+  });
+  const resumedStandings = await resumed.start();
+
+  const uninterrupted = createAuthoritativeMatch({
+    roomId: "room-recovery-baseline",
+    playerIdsBySeat: [null, null, null, null],
+    seed,
+  });
+  const baselineStandings = await uninterrupted.start();
+  assert.deepEqual(resumedStandings, baselineStandings);
+  assert.equal(resumed.getRecoveryStatus().phase, "cup-complete");
+});
+
+test("refuses to recover a match with an unresolved private player prompt", () => {
+  const snapshot = createAuthoritativeMatch({
+    roomId: "room-recovery-snapshot-source",
+    playerIdsBySeat: [null, null, null, null],
+    seed: "prompt-recovery-guard",
+  }).getSnapshot();
+  assert.throws(() => createAuthoritativeMatch({
+    roomId: "room-recovery-prompt-target",
+    playerIdsBySeat: [null, null, null, null],
+    seed: "prompt-recovery-guard",
+    recoverySnapshot: snapshot,
+    pendingPrompt: { turnId: "prompt-1" },
+  }), /unresolved player prompt/);
+});
