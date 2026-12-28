@@ -57,10 +57,12 @@ engine has not yet been switched over to send or receive these actions.
 rejects reuse of an action ID with a different payload and identifies exact
 retries so the caller does not apply the same player choice twice.
 
-This is a small in-memory helper, not durable production idempotency. A real
-multiplayer server must persist action IDs and match-state changes atomically,
-so a server restart or multiple server instances cannot process the same action
-twice. The cache limit is configurable and old in-memory IDs are evicted.
+The cache is process-local for fast duplicate detection, while accepted action
+receipts and canonical payloads are committed atomically with the resulting
+engine checkpoint in Supabase. On restart, the recent durable history is
+restored before the match resumes. Database sequence checks protect checkpoint
+ordering; cross-process ownership fencing is still required before running
+multiple host instances.
 
 Run all multiplayer foundation tests from the repository root:
 
@@ -128,10 +130,11 @@ recognized as duplicates. A roll request is only a request to roll—the client
 cannot choose the resulting die value. The authoritative host must generate
 that value from its seeded RNG and publish the result.
 
-The broker is process-local. A production room host must persist enough prompt
-metadata to rebuild the pending prompt after restart and reissue it to a
-reconnected player. The current broker intentionally supports one pending
-choice because the existing engine awaits its hooks serially.
+The broker is process-local and supports one pending choice because the engine
+awaits its hooks serially. Prompt metadata is persisted before it is sent to a
+client. A restart at a safe scheduler boundary resumes; if a private prompt is
+still pending, the current recovery policy safely aborts that match rather than
+reconstructing an uncertain promise or replaying a choice.
 
 ## Server-side engine hook adapter
 
@@ -161,11 +164,14 @@ input broker, and multiplayer hook adapter into one live four-race cup. A
 long-lived server creates one match instance per room, calls `start()`, sends
 prompts from `onPrompt` to the addressed player, and forwards received intents
 to `submitAction()`. Approved engine events are emitted through `onEvent`.
-Snapshots are available while the process is running.
-
-The runner is process-local and intentionally does not pretend to survive a
-server restart. A production host must persist snapshots and action history,
-retain or rebuild pending prompt state, and choose a durable hosting model.
+Snapshots and accepted-action history are durably checkpointed through the
+Supabase persistence adapter. On startup, the host loads active matches,
+validates snapshots and action history, restores rooms and reconnect
+reservations, then resumes eligible safe checkpoints before accepting
+WebSocket connections. Unresolved prompts, incomplete legacy receipts, and
+invalid snapshots are atomically marked aborted. This is single-process
+recovery; multi-process ownership leases remain a prerequisite for scaling to
+multiple host instances.
 
 ## Browser/server wire protocol
 
@@ -184,11 +190,12 @@ source, assigns verified user IDs to stable seats, enforces ready/host-start
 rules, forwards only authenticated player actions, and restores a disconnected
 player's seat and private pending prompt after reauthentication.
 
-This coordinator is deliberately in-memory and is now exposed through the
-WebSocket gateway. It is a working single-process backend foundation, not a
-publicly deployed service: production still needs durable room/match storage,
-cross-process coordination, a real identity provider, room expiry, and a
-persistent host.
+The coordinator keeps live objects in memory during a process lifetime,
+while room transitions, match checkpoints, action receipts, prompts, and final
+results are persisted in Supabase. It rehydrates safe active matches on host
+startup and resolves a player's restored room from their authenticated ID.
+The host is still intentionally single-process until cross-process fencing and
+lease renewal are implemented.
 
 ## Browser WebSocket client
 
@@ -219,7 +226,9 @@ The existing game welcome screen now exposes an Online Multiplayer entry point
 when the host injects `window.MAGICAL_ATHLETE_MULTIPLAYER` with a `wss://` URL
 and an async `getAccessToken()` function. The HTML creates the client/controller
 and mounts the view on demand; it does not bundle credentials or auto-connect.
-Without this configuration the multiplayer entry point stays hidden and local
+An optional `statsClient` (from `player-stats-client.mjs`) or the
+`loadLeaderboard`/`loadMyStats` callbacks adds authenticated player stats and
+leaderboard data to the lobby. Without the multiplayer configuration, local
 single-player is unchanged. See `DEPLOYMENT.md` before configuring a public endpoint.
 
 Run the view/controller tests with:
@@ -269,3 +278,21 @@ The board also highlights the active racer from authoritative `turn` events, whi
 
 The gateway broadcasts server narration to every seated room member as `match.narration`. The browser keeps a bounded narration history with a monotonic sequence counter, updates the original ticker and match log, and avoids replaying the history after reconnect or when the rolling history window advances. Narration is informational; it cannot authorize or alter an action.
 The bounded event history also carries a monotonic sequence counter, so presentation effects continue to play correctly even after older events roll out of the client's retained history.
+
+
+## Player statistics and leaderboard
+
+`player-stats-client.mjs` uses only the Supabase publishable key and the
+current signed-in access token to read the authenticated leaderboard and the
+current player's aggregate statistics. It never accepts or exposes a server
+secret. The lobby can render these values when the host supplies a
+`statsClient`. Match results remain in the private schema; a trusted,
+invoker-rights trigger updates a public aggregate table without exposing user
+IDs. Row-level security allows signed-in players to read leaderboard totals
+and only their own raw result rows/statistics.
+
+Run the stats client and lobby tests with:
+
+```sh
+node --test multiplayer/player-stats-client.test.mjs multiplayer/lobby-view.test.mjs
+```
