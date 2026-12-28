@@ -68,7 +68,7 @@ export async function createMagicalAthleteServer({
     },
   });
 
-  let closing = false;
+  const recovery = await gateway.coordinator.recoverMatches();\n\n  let closing = false;
   return Object.freeze({
     server,
     gateway,
@@ -106,7 +106,7 @@ async function main() {
     address,
     websocketPath: app.config.webSocketPath,
     allowedOrigins: app.config.allowedOrigins,
-    persistence: app.config.persistenceEnabled ? "supabase-checkpointed-single-process" : "in-memory-single-process",
+    persistence: app.config.persistenceEnabled ? "supabase-checkpointed-single-process" : "in-memory-single-process",\n    recovery: app.recovery,
   }) + "\n");
 
   let stopping = false;
