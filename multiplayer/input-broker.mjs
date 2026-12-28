@@ -63,7 +63,15 @@ export function createInputBroker({ onPrompt = () => {}, firstTurnNumber = 1 } =
     };
 
     try {
-      onPrompt(prompt);
+      // Prompt persistence may be asynchronous. Do not expose the prompt to a
+      // client until its callback completes; reject the waiting engine hook if
+      // durable prompt publication fails.
+      Promise.resolve(onPrompt(prompt)).catch(error => {
+        if (pending?.prompt === prompt) {
+          pending = null;
+          rejectPromise(error);
+        }
+      });
     } catch (error) {
       pending = null;
       rejectPromise(error);
