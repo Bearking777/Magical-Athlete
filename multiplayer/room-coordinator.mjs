@@ -262,28 +262,31 @@ export function createRoomCoordinator({
     return clone(next);
   }
 
-  async function startRoomNow({ roomId, authenticatedPlayerId }) {
-    const room = requireRoom(roomId);
-    const next = startRoomState(room, {
-      playerId: authenticatedPlayerId,
-      now: clock(),
-    });
-    const playerIdsBySeat = [null, null, null, null];
-    for (const player of next.players) playerIdsBySeat[player.seat] = player.playerId;
-
-    let matchId = null;
-    let expectedSequence = 0;
+  function createMatchInstance({
+    room,
+    playerIdsBySeat,
+    seed,
+    matchId = null,
+    expectedSequence = 0,
+    recoverySnapshot = null,
+    actionHistory = null,
+  }) {
+    const roomId = room.roomId;
+    let durableMatchId = matchId;
+    let durableSequence = expectedSequence;
     let match;
     match = createAuthoritativeMatch({
       roomId,
       playerIdsBySeat,
-      seed: generateSeed(),
+      seed,
+      recoverySnapshot,
+      actionHistory,
       onPrompt: async prompt => {
-        if (persistence && matchId) {
-          const saved = await persistence.setMatchPendingPrompt(matchId, prompt);
+        if (persistence && durableMatchId) {
+          const saved = await persistence.setMatchPendingPrompt(durableMatchId, prompt);
           if (saved !== true) throw new Error("Could not durably save the pending match prompt.");
         }
-        const currentRoom = rooms.get(roomId) ?? next;
+        const currentRoom = rooms.get(roomId) ?? room;
         const currentPlayer = currentRoom?.players.find(player => player.playerId === prompt.playerId);
         if (currentPlayer && !currentPlayer.connected) {
           scheduleFallback(roomId, prompt.playerId, currentPlayer.reconnectExpiresAt);
@@ -293,11 +296,11 @@ export function createRoomCoordinator({
       },
       onEvent: event => onEvent(roomId, event),
       onSnapshot: async (snapshot, event, serverSnapshot) => {
-        if (persistence && matchId) {
+        if (persistence && durableMatchId) {
           const pending = pendingActions.get(roomId) ?? null;
           const checkpoint = await persistence.commitMatchCheckpoint({
-            matchId,
-            expectedSequence,
+            matchId: durableMatchId,
+            expectedSequence: durableSequence,
             event,
             engineSnapshot: serverSnapshot,
             pendingPrompt: match.getPendingPrompt(),
@@ -309,7 +312,7 @@ export function createRoomCoordinator({
               ? "Durable match sequence conflict; match stopped safely."
               : "Durable match checkpoint was rejected.");
           }
-          expectedSequence = checkpoint.sequence;
+          durableSequence = checkpoint.sequence;
           if (pending && pendingActions.get(roomId) === pending) {
             pendingActions.delete(roomId);
             pending.resolve(checkpoint);
@@ -324,33 +327,16 @@ export function createRoomCoordinator({
         }
       },
     });
+    return Object.freeze({
+      match,
+      setDurableCursor(id, sequence) {
+        durableMatchId = id;
+        durableSequence = sequence;
+      },
+    });
+  }
 
-    if (persistence) {
-      matchId = await persistence.startMatchRecord(next, ENGINE_STATE_VERSION);
-      if (typeof matchId !== "string" || !matchId.trim()) {
-        throw new Error("Supabase did not return a match ID.");
-      }
-    }
-    if (persistence) {
-      const initial = await persistence.commitMatchCheckpoint({
-        matchId,
-        expectedSequence: 0,
-        event: { type: "matchStarted", data: { roomId } },
-        engineSnapshot: match.getSnapshot(),
-        pendingPrompt: null,
-      });
-      if (!initial || initial.ok !== true || initial.sequence !== 1) {
-        throw new Error("Could not durably initialize the match checkpoint.");
-      }
-      expectedSequence = initial.sequence;
-    }
-
-    // Publish the playing room only after both the match record and its first
-    // private engine checkpoint have committed.
-    rooms.set(roomId, next);
-    matches.set(roomId, match);
-    emitRoom(next);
-
+  function observeMatchCompletion(roomId, match, matchId) {
     const completion = match.start();
     completion.then(async standings => {
       cancelRoomFallbacks(roomId);
@@ -380,8 +366,117 @@ export function createRoomCoordinator({
         reportCallbackError(callbackError, "onMatchError", roomId);
       }
     });
+    return completion;
+  }
 
-    return { room: clone(next), matchStatus: match.getStatus() };
+  async function startRoomNow({ roomId, authenticatedPlayerId }) {
+    const room = requireRoom(roomId);
+    const next = startRoomState(room, {
+      playerId: authenticatedPlayerId,
+      now: clock(),
+    });
+    const playerIdsBySeat = [null, null, null, null];
+    for (const player of next.players) playerIdsBySeat[player.seat] = player.playerId;
+
+    const instance = createMatchInstance({
+      room: next,
+      playerIdsBySeat,
+      seed: generateSeed(),
+    });
+    let matchId = null;
+    let expectedSequence = 0;
+    if (persistence) {
+      matchId = await persistence.startMatchRecord(next, ENGINE_STATE_VERSION);
+      if (typeof matchId !== "string" || !matchId.trim()) {
+        throw new Error("Supabase did not return a match ID.");
+      }
+      const initial = await persistence.commitMatchCheckpoint({
+        matchId,
+        expectedSequence: 0,
+        event: { type: "matchStarted", data: { roomId } },
+        engineSnapshot: instance.match.getSnapshot(),
+        pendingPrompt: null,
+      });
+      if (!initial || initial.ok !== true || initial.sequence !== 1) {
+        throw new Error("Could not durably initialize the match checkpoint.");
+      }
+      expectedSequence = initial.sequence;
+      instance.setDurableCursor(matchId, expectedSequence);
+    }
+
+    rooms.set(roomId, next);
+    matches.set(roomId, instance.match);
+    emitRoom(next);
+    observeMatchCompletion(roomId, instance.match, matchId);
+    return { room: clone(next), matchStatus: instance.match.getStatus() };
+  }
+
+  async function recoverMatches() {
+    if (!persistence) return { loaded: 0, aborted: 0, skipped: 0 };
+    if (typeof persistence.loadRecoverableMatches !== "function" ||
+        typeof persistence.abortMatchRecovery !== "function") {
+      throw new Error("Persistence does not implement the startup recovery contract.");
+    }
+    const records = await persistence.loadRecoverableMatches();
+    if (!Array.isArray(records)) throw new Error("Recovery loader returned a malformed result.");
+    const result = { loaded: 0, aborted: 0, skipped: 0 };
+    for (const record of records) {
+      const matchId = record?.matchId;
+      if (typeof matchId !== "string" || !matchId.trim()) {
+        result.skipped++;
+        continue;
+      }
+      let reason = null;
+      if (record.status !== "running") reason = "match-not-running";
+      else if (record.historyComplete !== true) reason = "action-history-incomplete";
+      else if (record.pendingPrompt !== null) reason = "unresolved-player-prompt";
+      else if (!Number.isSafeInteger(record.sequence) || record.sequence < 1) reason = "invalid-action-sequence";
+      else if (!record.room || record.room.status !== "playing") reason = "invalid-room-state";
+
+      let room = null;
+      let match = null;
+      if (!reason) {
+        try {
+          room = restoreRoomState(record.room);
+          if (rooms.has(room.roomId) || roomIdsByCode.has(room.code)) {
+            throw new Error("duplicate-room-identity");
+          }
+          const playerIdsBySeat = [null, null, null, null];
+          for (const player of room.players) playerIdsBySeat[player.seat] = player.playerId;
+          const instance = createMatchInstance({
+            room,
+            playerIdsBySeat,
+            seed: "recovered-" + matchId,
+            matchId,
+            expectedSequence: record.sequence,
+            recoverySnapshot: record.engineSnapshot,
+            actionHistory: record.actionHistory,
+          });
+          match = instance.match;
+          rooms.set(room.roomId, room);
+          roomIdsByCode.set(room.code, room.roomId);
+          matches.set(room.roomId, match);
+          emitRoom(room);
+          observeMatchCompletion(room.roomId, match, matchId);
+          result.loaded++;
+        } catch (error) {
+          reason = error instanceof Error ? error.message : "invalid-recovery-state";
+          if (room) {
+            rooms.delete(room.roomId);
+            roomIdsByCode.delete(room.code);
+            matches.delete(room.roomId);
+          }
+        }
+      }
+      if (reason) {
+        const aborted = await persistence.abortMatchRecovery(matchId, reason.slice(0, 160));
+        if (!aborted || aborted.ok !== true) {
+          throw new Error("Could not safely abort an unrecoverable persisted match.");
+        }
+        result.aborted++;
+      }
+    }
+    return result;
   }
 
   function submitActionInternal({ roomId, authenticatedPlayerId, action, allowDisconnected = false }) {
