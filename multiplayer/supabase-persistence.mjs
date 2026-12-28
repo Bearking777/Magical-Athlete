@@ -86,6 +86,32 @@ export function createSupabasePersistence({
     return data;
   }
 
+  async function upsertPlayerProfile(userId, displayName) {
+    const id = required(userId, "userId");
+    const name = required(displayName, "displayName").slice(0, 24);
+    const headers = {
+      apikey: key,
+      "content-type": "application/json",
+      accept: "application/json",
+      prefer: "resolution=merge-duplicates,return=minimal",
+    };
+    if (!key.startsWith("sb_secret_")) headers.authorization = "Bearer " + key;
+    const response = await fetchImpl(base + "/rest/v1/player_profiles?on_conflict=user_id", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ user_id: id, display_name: name }),
+      redirect: "error",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const error = new Error("Supabase player profile upsert failed with HTTP " + response.status + ".");
+      error.name = "SupabasePersistenceError";
+      error.status = response.status;
+      throw error;
+    }
+    return true;
+  }
+
   function roomArgs(room, status = room?.status) {
     if (!room || typeof room !== "object") throw new TypeError("room is required.");
     const members = Array.isArray(room.players) ? room.players.map(player => ({
@@ -113,6 +139,8 @@ export function createSupabasePersistence({
   }
 
   return Object.freeze({
+    upsertPlayerProfile,
+
     persistRoomState(room) {
       return rpc(RPC.room, roomArgs(room));
     },
