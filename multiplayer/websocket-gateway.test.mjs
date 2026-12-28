@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { createWebSocketGateway } from "./websocket-gateway.mjs";
+import { createAuthoritativeMatch } from "./authoritative-match.mjs";
 import { WIRE_PROTOCOL_VERSION, CLIENT_MESSAGE_TYPES, SERVER_MESSAGE_TYPES } from "./wire-protocol.mjs";
 
 class FakeSocket extends EventEmitter {
@@ -346,5 +347,73 @@ test("returns a generic persistence error without leaking database details", asy
   const error = socket.latest(SERVER_MESSAGE_TYPES.ERROR);
   assert.equal(error.payload.code, "PERSISTENCE_UNAVAILABLE");
   assert.doesNotMatch(error.payload.message, /internal database connection detail/);
+  gateway.close();
+});
+
+
+test("reattaches an authenticated player to a recovered room after host restart", async () => {
+  const playerIdsBySeat = ["alice", "bob", null, null];
+  const source = createAuthoritativeMatch({
+    roomId: "gateway-recovered-room",
+    playerIdsBySeat,
+    seed: "gateway-recovery-seed",
+  });
+  const room = {
+    roomId: "gateway-recovered-room",
+    code: "K7M4Q9",
+    status: "playing",
+    stateVersion: 2,
+    hostPlayerId: "alice",
+    createdAt: 1,
+    updatedAt: 2,
+    startedAt: 2,
+    players: [
+      { playerId: "alice", displayName: "ALICE", seat: 0, ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null },
+      { playerId: "bob", displayName: "BOB", seat: 1, ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null },
+    ],
+  };
+  let sequence = 1;
+  const persistence = {
+    persistRoomState: async () => ({ ok: true }),
+    startMatchRecord: async () => "new-match",
+    setMatchPendingPrompt: async () => true,
+    commitMatchCheckpoint: async () => ({ ok: true, sequence: ++sequence }),
+    finishMatchRecord: async () => ({ ok: true }),
+    loadRecoverableMatches: async () => [{
+      room,
+      matchId: "gateway-recovered-match",
+      engineSnapshot: source.getSnapshot(),
+      pendingPrompt: null,
+      sequence: 1,
+      status: "running",
+      historyComplete: true,
+      actionHistory: source.getActionHistory(),
+    }],
+    abortMatchRecovery: async () => ({ ok: true }),
+  };
+  const gateway = makeGateway({ persistence });
+  const recovery = await gateway.coordinator.recoverMatches();
+  assert.deepEqual(recovery, { loaded: 1, aborted: 0, skipped: 0 });
+
+  let prompt = null;
+  await waitFor(() => {
+    prompt = gateway.coordinator.getMatchView({
+      roomId: room.roomId, authenticatedPlayerId: "alice",
+    }).pendingPrompt ?? gateway.coordinator.getMatchView({
+      roomId: room.roomId, authenticatedPlayerId: "bob",
+    }).pendingPrompt;
+    return !!prompt;
+  }, "Recovered engine did not restore its next player prompt.");
+
+  const socket = gateway.webSocketServer.connect();
+  authenticate(socket, prompt.playerId);
+  await waitFor(() => socket.latest(SERVER_MESSAGE_TYPES.ROOM_STATE) &&
+    socket.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT),
+  "Authenticated player was not reattached to the recovered match.");
+  assert.equal(socket.latest(SERVER_MESSAGE_TYPES.ROOM_STATE).payload.room.roomId, room.roomId);
+  assert.equal(socket.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT).payload.prompt.turnId, prompt.turnId);
+  assert.ok(socket.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
+  socket.close();
+  gateway.coordinator.closeMatch(room.roomId, "test cleanup");
   gateway.close();
 });
