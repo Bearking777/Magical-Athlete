@@ -154,22 +154,18 @@ boundaries resume. Reconnect deadlines remain stored as absolute timestamps,
 so a subsequent prompt for an expired disconnected player immediately receives
 the existing automatic fallback behavior.
 
-Before public launch, the next backend milestones are:
+Before public launch, the remaining backend and release milestones are:
 
+- Deploy the Node host behind a production WSS endpoint and configure exact
+  HTTPS origin allowlists, TLS, backups, rate limits, and monitoring.
 - Add cross-host room routing/affinity and shared room-command coordination.
-  Per-match leases and fencing generations now prevent two hosts from mutating
-  the same match, but the host remains intentionally single-process until room
+  Per-match leases and fencing generations prevent two hosts from mutating the
+  same match, but the service remains intentionally single-process until room
   ownership and client routing are coordinated across instances.
-- Add player profiles, statistics, and leaderboard reads with Row Level
-  Security. Match results must be written only by the trusted game server.
-- Mount `lobby-view.mjs` in the game shell and provide configured
-  `createMultiplayerClient()` and `createMultiplayerLobbyController()`
-  instances; connect authoritative snapshots/events to the PixiJS board.
-- Configure monitoring, backups, rate limits, TLS, and production origin
-  allowlists, then test on multiple real devices.
-
-The offline single-player path remains independent of this server setup.
-
+- Add abandoned-room cleanup and retention policies.
+- Simulate two, three, and four real browser clients on separate devices;
+  complete mobile Safari and desktop browser QA.
+- Keep the existing four-race rules and offline single-player path unchanged.
 
 ## Supabase persistence foundation
 
