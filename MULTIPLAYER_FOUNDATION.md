@@ -2,89 +2,156 @@
 
 ## Goal
 
-Add 2–4 player online multiplayer to Magical Athlete while preserving the current single-player experience and its visual presentation.
+Add 2–4 player online multiplayer to Magical Athlete while preserving the
+current single-player experience and its visual presentation.
 
 ## Current implementation
 
-The game is a single-page HTML application using PixiJS 7.4.2. Its presentation remains in the HTML file, while the shared rules engine now lives in `multiplayer/engine.mjs` and is imported by the browser as an ES module. The engine exposes hooks for narration, events, dice rolls, and player choices, and runs the original four-race cup.
+The game remains a single-page HTML/PixiJS application. The shared rules
+engine is extracted into `multiplayer/engine.mjs` and imported by the browser
+and authoritative Node host. The server owns the canonical match state, turn
+order, seeded random generator, legal-action validation, dice, movement,
+powers, and scoring. Browsers send validated player intents and render
+server-approved snapshots/events.
 
-The default interaction model remains local-human-versus-bots: player 0 uses the human input flow, while other seats are automated. Optional hooks now support deterministic random sources and any number of human seats. Versioned state snapshots, a validated action protocol, a remote input broker, and a server-side hook adapter are in place as groundwork.
+The original offline single-player path remains the default and does not
+require an account, network connection, or multiplayer configuration.
 
-There is not yet a deployed room service, authoritative multiplayer host, persistent identity, or browser realtime transport.
+## Architecture
 
-## Architecture decision
-
-Use an authoritative server model. The server owns the canonical match state, turn order, random number generator, legal-action validation, timers, and scoring. Browsers send player intents; they do not submit trusted state changes. Each client renders server-approved state and events.
-
-Do not place server secrets or privileged database keys in the browser HTML.
+- **Game host:** Node.js WebSocket gateway and authoritative match runner.
+- **Identity:** Supabase Auth access tokens verified by the server-side adapter.
+- **Persistence:** Supabase Postgres with a private `game_private` schema and
+  trusted server-only RPCs.
+- **Browser:** WebSocket transport, synchronized state, lobby controller,
+  accessible lobby/prompt view, and the existing PixiJS board.
+- **Secrets:** The Supabase secret/service-role key is server-only. The browser
+  uses only a publishable key and the signed-in player's access token.
 
 ## Milestones
 
 ### 1. Prepare the rules engine
-- [x] Extract the shared rules engine into `multiplayer/engine.mjs` and import it from the browser HTML.
-- [x] Add an injectable seeded random source for draft shuffle and bot decisions, preserving the default single-player behavior.
-- [x] Route draft/race picks and power prompts through any seat configured as human; retain player-zero-only behavior by default.
-- [x] Define versioned, serializable player intents and validate them against server-owned phase, player, turn, and legal-choice context.
-- [x] Add versioned engine-state snapshots, including racer finish-order relinking and seeded RNG checkpoint/restore.
-- [x] Add deterministic draft, protocol, action-deduplication, and snapshot tests.
-- [x] Add a server-side hook adapter that routes human picks, power prompts, and roll requests through the validated input broker; the server generates die values from its seeded RNG.
-- [x] Add an in-process authoritative match runner that executes the complete four-race cup and exposes validated action submission, event callbacks, and snapshots.
-- [x] Add a browser transport wrapper for authentication, room commands, player actions, reconnect, and resync.
-- [x] Add an accessible DOM lobby/prompt view and observable lobby controller; the host app can mount it when auth and a WebSocket endpoint are configured.
-- [x] Add an optional Online Multiplayer entry point on the welcome screen; it mounts the responsive lobby only when the host injects a WSS URL and verified access-token provider.
-- [ ] Select and deploy a real auth provider, persistent backend, and WSS endpoint; multiplayer remains hidden until those are configured.
-- [ ] Deploy the runner in a persistent host with durable match recovery.
 
-### 2. Add authoritative match coordination
-- [x] Define backend-neutral room lifecycle transitions for private room creation/join, 2–4 seats, ready checks, host-only start, disconnect, reconnect reservation, and match completion.
-- [x] Add an in-memory coordinator joining rooms to the authoritative match runner, including authenticated action identity and private prompt resync.
-- [x] Define a versioned browser/server JSON wire protocol for auth, room commands, actions, prompts, events, snapshots, and errors.
-- [x] Add an authenticated WebSocket gateway with private prompt delivery, frame-size limits, optional origin allowlisting, and per-socket rate limiting.
-- [x] Add a browser WebSocket client and synchronized client-side view model for room, prompt, event, snapshot, and standings messages.
-- [x] Add a UI-facing lobby controller with guarded prompt responses and room commands.
-- [x] Add engine hooks so any configured human seat can make draft/race/power choices while the default remains single-player versus bots.
-- [ ] Connect the gateway to a durable store and configure a real authentication provider/production origin.
-- [x] Build the authoritative game loop and route dice-roll requests, draft choices, racer picks, and power decisions through validated player intents.
-- [ ] Deploy the authoritative game loop with durable persistence and realtime broadcasts.
-- [ ] Keep the four-race cup and existing rules intact.
+- [x] Extract the shared rules engine into `multiplayer/engine.mjs`.
+- [x] Add an injectable seeded RNG while preserving offline behavior.
+- [x] Route picks and power prompts through any configured human seat.
+- [x] Define and validate versioned player intents against server-owned state.
+- [x] Add versioned engine snapshots with RNG checkpoint/restore.
+- [x] Add deterministic engine, protocol, action-gate, and snapshot tests.
+- [x] Add the authoritative hook adapter and four-race match runner.
+- [x] Add the browser WebSocket transport and synchronized client state.
+- [x] Add the accessible lobby, prompt UI, and lobby controller.
+- [x] Add the Online Multiplayer entry point; it stays hidden until the host
+  injects a WSS URL and verified access-token provider.
 
-### 3. Add reliability and identity
-- Issue reconnect tokens and restore a player's seat after a temporary disconnect.
-- Handle abandoned rooms, host departure, and expired rooms safely.
-- Add player profiles and persistent statistics only after the match loop is reliable.
+### 2. Authoritative match coordination
+
+- [x] Implement private rooms, 2–4 stable seats, readiness, host-only start,
+  disconnect/reconnect reservations, host transfer, and completion.
+- [x] Add the versioned browser/server wire protocol and authenticated gateway.
+- [x] Enforce frame-size limits, origin allowlists, per-socket rate limits,
+  authenticated player identity, and private prompt delivery.
+- [x] Connect the lobby controller and existing PixiJS board to authoritative
+  snapshots, structured events, and server narration.
+- [x] Persist room transitions with state-version compare-and-swap.
+- [x] Persist match start, checkpoints, pending prompts, accepted-action
+  receipts, and final results through atomic server-only database operations.
+- [x] Restore active rooms and safe match checkpoints before the WebSocket host
+  begins accepting connections.
+- [x] Restore recent accepted-action history and player reconnect reservations.
+- [x] Safely abort matches with unresolved prompts, incomplete legacy action
+  history, invalid snapshots, or unsupported execution phases.
+- [x] Initialize player profiles on authenticated connection.
+- [x] Add an RLS-protected aggregate leaderboard and own-player statistics.
+- [ ] Deploy the Node host behind a production WSS endpoint and configure
+  production origin allowlists.
+- [ ] Add cross-process match ownership leases/fencing before running multiple
+  host instances. Current coordination is intentionally single-process.
+
+### 3. Reliability, identity, and player data
+
+- [x] Verify Supabase Auth access tokens on the server and use stable user IDs.
+- [x] Persist disconnect/reconnect reservations and rehydrate them on restart.
+- [x] Persist accepted actions atomically with their resulting checkpoints.
+- [x] Resume cups from validated safe scheduler boundaries.
+- [x] Keep pending prompts durable before delivery; abort rather than guess if
+  a process restarts while a private prompt is unresolved.
+- [x] Create/update player profiles on authenticated connection.
+- [x] Aggregate completed match results into a public leaderboard table without
+  exposing user IDs.
+- [x] Restrict raw match-result reads to the signed-in player with RLS.
+- [ ] Add cross-process ownership leases and heartbeat/fencing checks.
+- [ ] Decide whether pending prompt reconstruction is worth supporting; the
+  current fail-closed abort policy is deterministic and safe.
+- [ ] Add abandoned-room cleanup and operational retention policies.
 
 ### 4. Test and release
-- Test deterministic engine behavior and invalid actions.
-- Simulate two, three, and four clients.
-- Test disconnect/reconnect during draft, race, and between races.
-- Verify mobile touch controls and desktop layouts.
-- Release behind a multiplayer entry point so single-player remains available.
 
-## Acceptance criteria
+- [x] Run deterministic engine, invalid-action, room lifecycle, reconnect,
+  gateway, browser transport, and lobby tests in CI.
+- [x] Test safe-checkpoint restart recovery against an uninterrupted match.
+- [x] Test server startup waits for recovery and fails closed if recovery state
+  cannot be loaded.
+- [x] Test authenticated reconnect to a restored room.
+- [x] Test leaderboard aggregation in a rolled-back database transaction.
+- [ ] Simulate two, three, and four real browser clients on separate devices.
+- [ ] Test full disconnect/reconnect during draft, race, and between races.
+- [ ] Complete mobile Safari and desktop browser QA.
+- [ ] Configure production monitoring, database backups, TLS, rate limits, and
+  deployment health checks.
+- [ ] Release behind the existing multiplayer entry point.
 
-- 2–4 people can join the same private room.
-- The match starts only when the required seats are ready.
-- Only the active player can perform a turn action.
-- Dice, draft choices, racer picks, movement, powers, and scoring are authoritative.
-- All clients converge on the same match state.
-- A disconnected player can reclaim their seat during the reconnect window.
-- Single-player still works without requiring an account or network connection.
+## Crash-recovery behavior
 
-## Backend choice
+The server loads active matches from a service-role-only recovery RPC before
+accepting WebSocket connections. It validates the room, engine snapshot,
+execution cursor, and accepted-action history before rebuilding a match. Safe
+phases include completed draft, race selection without an outstanding prompt,
+race-ready, between-turns, race advancement, and race completion.
 
-The repository now contains a provider-neutral Node WebSocket gateway, browser transport, and in-memory coordinator. No identity provider, database, deployment target, or credentials are configured. The host must supply a verified access-token function and durable storage before public deployment. Keep the game rules independent of that provider so the transport can be changed without rewriting gameplay.
+A pending private prompt is persisted before it is sent to a player. The
+current broker cannot reconstruct the original awaiting promise after process
+loss, so a match with an unresolved prompt is atomically marked aborted. The
+same fail-closed policy applies to incomplete legacy receipts, missing or
+invalid snapshots, and unsupported phases. This avoids silently replaying or
+skipping a player decision.
 
-## Current implementation notes
+Reconnect reservations are restored from the persisted room state. A player
+can rediscover their room using their authenticated identity after restart.
+The current host is single-process; database sequence checks and room-state
+compare-and-swap do not replace match ownership leases when multiple host
+instances are introduced.
 
-The rules engine is extracted into `multiplayer/engine.mjs` and imported by the browser HTML. Multiplayer seat routing is available through `hooks.isHumanPlayer`, and a snapshot-capable RNG can be supplied through `hooks.rng`. The existing local presentation still generates its own die result; the server-side adapter instead accepts a roll request and generates the number itself. The visible game has not yet been connected to the remote adapter.
+## Player statistics and leaderboard
 
-The room state machine, coordinator, and wire contract are implemented and tested in-process. Reconnect identity is derived from the authenticated player ID, room-code generation uses a cryptographic random source, and reconnect windows are enforced. Durable persistence, socket authentication, room expiry cleanup, and cross-process broadcasts still require a deployed trusted backend.
+The gateway upserts a profile after authentication. When a match completes,
+a trusted server-side trigger updates an aggregate leaderboard entry in the
+same transaction as the match result. The public aggregate table contains
+display names and totals only; a private mapping table retains user IDs.
+Authenticated players can read the leaderboard and only their own raw match
+results/statistics. Supabase security, performance, and health checks currently
+report no issues.
+
+The browser stats client uses only the publishable key and the current user's
+access token. Never place the secret/service-role key in the HTML or any
+browser bundle.
+
+## Backend status
+
+A Supabase project named `magical-athlete` has been created in `us-east-1`.
+The repository contains the migrations, generated database types, Node host,
+Supabase Auth adapter, persistence adapter, and deployment guide. No production
+WSS host has been deployed, no secrets have been added to the repository, and
+the draft pull request remains unmerged.
 
 ## Verification
 
-The repository CI workflow runs the Node built-in test runner across all
-`multiplayer/*.test.mjs` files on pushes to the development branch. The tests
-exercise the extracted engine, deterministic RNG and snapshots, action
-validation/idempotency, 2–4 seat room lifecycle, reconnect timeout fallback,
-complete authoritative cups, WebSocket gateway, browser transport, and lobby
-controller. The original single-player controller remains the default.
+GitHub Actions currently runs the full `multiplayer/*.test.mjs` suite on
+pushes. The latest verified run completed with **190 tests passing and zero
+failures**. Database migrations are applied to the connected Supabase project;
+security, performance, and health checks report no issues.
+
+The online system is a tested development foundation, not yet a public
+production release. Keep the multiplayer entry point hidden until a trusted
+host URL and authentication provider are configured. The offline single-player
+path remains available independently.
