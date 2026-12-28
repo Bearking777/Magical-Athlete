@@ -218,10 +218,10 @@ export function createWebSocketGateway({
         displayName: session.displayName,
       }, requestId);
 
-      const previousRoomId = roomIdByPlayer.get(identity.id);
+      const previousRoomId = roomIdByPlayer.get(identity.id) ?? coordinator.getRoomIdForPlayer(identity.id);
       if (previousRoomId) {
         try {
-          const view = coordinator.reconnect({
+          const view = await coordinator.reconnect({
             roomId: previousRoomId,
             authenticatedPlayerId: identity.id,
           });
