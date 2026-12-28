@@ -142,8 +142,8 @@ export class Engine{
     awards.push({player:r.owner,racer:r.id,place:1,points:GOLD[this.raceIndex]});}
   if(this.finished[1]){const r=this.finished[1];this.scores[r.owner]+=SILVER[this.raceIndex];
     awards.push({player:r.owner,racer:r.id,place:2,points:SILVER[this.raceIndex]});}
-  await this.ev("raceEnd",{raceIndex:this.raceIndex,awards,scores:[...this.scores],finished:this.finished});
   this.execution={...this.execution,phase:"race-complete",activeRacerId:null};
+  await this.ev("raceEnd",{raceIndex:this.raceIndex,awards,scores:[...this.scores],finished:this.finished});
   return awards;
  }
 
