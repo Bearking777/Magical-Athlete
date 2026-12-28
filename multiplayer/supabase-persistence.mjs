@@ -8,7 +8,7 @@ const RPC = Object.freeze({
   startMatch: "start_match_record_atomic",
   finishMatch: "finish_match_record_atomic",
   recoverable: "load_recoverable_matches",
-  abortRecovery: "abort_unrecoverable_match",\n  abortRecovery: "abort_unrecoverable_match",
+  abortRecovery: "abort_unrecoverable_match",
 });
 
 function required(value, name) {
