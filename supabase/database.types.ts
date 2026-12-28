@@ -84,6 +84,10 @@ export type Database = {
         }
         Returns: Json
       }
+      acquire_host_lease: {
+        Args: { p_lease_owner: string; p_ttl_seconds?: number }
+        Returns: Json
+      }
       acquire_match_lease: {
         Args: {
           p_lease_owner: string
@@ -150,11 +154,23 @@ export type Database = {
         }
         Returns: Json
       }
+      release_host_lease: {
+        Args: { p_lease_generation: number; p_lease_owner: string }
+        Returns: boolean
+      }
       release_match_lease: {
         Args: {
           p_lease_generation: number
           p_lease_owner: string
           p_match_id: string
+        }
+        Returns: boolean
+      }
+      renew_host_lease: {
+        Args: {
+          p_lease_generation: number
+          p_lease_owner: string
+          p_ttl_seconds?: number
         }
         Returns: boolean
       }
