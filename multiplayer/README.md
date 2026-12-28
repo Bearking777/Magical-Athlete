@@ -147,9 +147,10 @@ all human choices to validated prompts, and generates every die result on the
 server. Client roll requests only trigger a roll; the client never supplies the
 number.
 
-This is the server-side hook adapter, not yet a deployed multiplayer server.
-The UI still uses its local hook object, and the engine itself remains embedded
-in the large HTML file until the extraction step.
+This is the server-side hook adapter. The extracted rules engine is shared
+by the browser and Node host; the browser's offline path supplies its original
+local hooks, while the authoritative host supplies remote-input hooks. The
+host is implemented but is not yet deployed to a public WSS endpoint.
 
 ## Extracted rules engine
 
