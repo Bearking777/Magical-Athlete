@@ -35,6 +35,7 @@ jobs:
         run: |
           docker run --detach --name magical-athlete-multiplayer-smoke \
             -p 3000:3000 \
+            -e NODE_ENV=development \
             -e MAGICAL_ATHLETE_ALLOWED_ORIGINS=https://game.example \
             magical-athlete-multiplayer:test
           trap 'docker rm --force magical-athlete-multiplayer-smoke >/dev/null 2>&1 || true' EXIT
