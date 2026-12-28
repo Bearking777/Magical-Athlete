@@ -154,12 +154,13 @@ boundaries resume. Reconnect deadlines remain stored as absolute timestamps,
 so a subsequent prompt for an expired disconnected player immediately receives
 the existing automatic fallback behavior.
 
-Each active match is protected by a renewable database lease with a
-monotonically increasing fencing generation. Checkpoint, prompt, completion,
-and abort writes verify the current owner and generation; stale hosts are
-rejected even if they continue running. A host refuses startup when another
-process still owns an active match. This deliberately enforces single-host
-operation until cross-host room routing and affinity are available.
+The host first acquires a singleton database lease and renews it while running;
+a second process cannot start even when there are no active matches. Each active
+match also has its own renewable lease with a monotonically increasing fencing
+generation. Checkpoint, prompt, completion, and abort writes verify the current
+owner and generation; stale hosts are rejected even if they continue running.
+This deliberately enforces single-host operation until cross-host room routing
+and affinity are available.
 
 Before public launch, the remaining backend and release milestones are:
 
