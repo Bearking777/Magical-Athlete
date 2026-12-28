@@ -108,3 +108,30 @@ test("fails server startup when durable recovery state cannot be loaded", async 
     logger: { error() {} },
   }), /database unavailable/);
 });
+
+
+test("refuses to start a second host while another process owns an active match", async () => {
+  const persistentEnv = {
+    ...env,
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_test",
+  };
+  await assert.rejects(createMagicalAthleteServer({
+    env: persistentEnv,
+    WebSocketServerImpl: FakeWebSocketServer,
+    loadAuthModule: async () => ({ verifyAccessToken: async () => null }),
+    createPersistence: () => ({
+      persistRoomState: async () => ({ ok: true }),
+      startMatchRecord: async () => "match",
+      setMatchPendingPrompt: async () => true,
+      commitMatchCheckpoint: async () => ({ ok: true, sequence: 1 }),
+      finishMatchRecord: async () => ({ ok: true }),
+      loadRecoverableMatches: async () => [{ matchId: "owned-by-other-host", status: "running" }],
+      abortMatchRecovery: async () => ({ ok: true }),
+      acquireMatchLease: async () => ({ ok: false, code: "LEASE_HELD" }),
+      renewMatchLease: async () => true,
+      releaseMatchLease: async () => true,
+    }),
+    logger: { error() {} },
+  }), /leased by another host/);
+});
