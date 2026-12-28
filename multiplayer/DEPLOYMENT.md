@@ -167,6 +167,33 @@ Before public launch, the remaining backend and release milestones are:
   complete mobile Safari and desktop browser QA.
 - Keep the existing four-race rules and offline single-player path unchanged.
 
+## Container build and run
+
+The repository includes a non-root Node 22 container with a `/healthz`
+health check. Build it from the repository root:
+
+```sh
+docker build -t magical-athlete-multiplayer:latest .
+```
+
+Supply the server environment through your deployment platform's secret
+manager or a local, untracked environment file. Required values are
+`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and
+`MAGICAL_ATHLETE_ALLOWED_ORIGINS`. The included image defaults the auth
+adapter module path and port to 3000.
+
+For a local container smoke test:
+
+```sh
+docker run --rm --env-file ./multiplayer/.env \
+  -p 3000:3000 magical-athlete-multiplayer:latest
+```
+
+Terminate TLS at a trusted reverse proxy or managed platform so browser
+clients use `wss://`. Do not commit the environment file or pass the secret
+key as a build argument. The container health check only verifies host
+readiness; it does not replace external monitoring or database backups.
+
 ## Supabase persistence foundation
 
 The applied migrations are tracked under `supabase/migrations/` using the
