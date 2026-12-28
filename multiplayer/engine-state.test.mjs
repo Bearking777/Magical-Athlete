@@ -88,3 +88,13 @@ test("public snapshots omit the seeded RNG state", () => {
   assert.equal("rng" in publicSnapshot, false);
   assert.equal("rng" in serverSnapshot, true);
 });
+
+test("rejects snapshots from an unknown RNG algorithm before mutating an engine", () => {
+  const source = makeEngine();
+  const snapshot = serializeEngineState(source);
+  snapshot.rng.algorithm = "unknown-rng-v9";
+  const target = makeEngine("target-seed");
+  const before = target.rng.snapshot();
+  assert.throws(() => restoreEngineState(target, snapshot), /rng snapshot is malformed/);
+  assert.deepEqual(target.rng.snapshot(), before);
+});
