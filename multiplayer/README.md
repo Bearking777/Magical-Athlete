@@ -48,8 +48,9 @@ Run the protocol tests with:
 node --test multiplayer/protocol.test.mjs
 ```
 
-These protocol modules are still groundwork: the existing single-player HTML
-engine has not yet been switched over to send or receive these actions.
+These protocol modules are used by the online lobby and authoritative host.
+The offline single-player path continues to call the shared rules engine's
+local hooks directly and does not send network actions.
 
 ## Duplicate-action protection
 
@@ -241,8 +242,8 @@ node --test multiplayer/lobby-view.test.mjs multiplayer/lobby-controller.test.mj
 `lobby-controller.mjs` connects the WebSocket client to the synchronized
 client-side view model. It exposes lobby commands and a guarded
 `respondToPrompt()` method that only submits choices included in the
-server-provided prompt. This is the UI-facing layer for a future lobby screen;
-the existing HTML/PixiJS presentation has not yet been replaced or wired to it.
+server-provided prompt. This is the UI-facing layer mounted by the existing HTML/PixiJS presentation.
+It is optional and does not replace the offline single-player interface.
 
 ## Snapshot privacy
 
