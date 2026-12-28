@@ -127,7 +127,10 @@ test("creates a private room and starts an authenticated two-player match", asyn
   await tick();
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
   guest.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
-  await tick();
+  await waitFor(() => {
+    const state = host.latest(SERVER_MESSAGE_TYPES.ROOM_STATE)?.payload.room;
+    return state?.players.length === 2 && state.players.every(player => player.ready);
+  }, "Both players should be durably ready before starting.");
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_START, {});
   await waitFor(() => host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT) &&
     guest.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT) &&
@@ -275,7 +278,10 @@ test("persists room and match lifecycle before publication and delays action ack
   await tick();
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
   guest.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
-  await tick();
+  await waitFor(() => {
+    const state = host.latest(SERVER_MESSAGE_TYPES.ROOM_STATE)?.payload.room;
+    return state?.players.length === 2 && state.players.every(player => player.ready);
+  }, "Both players should be durably ready before starting.");
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_START, {}, "start");
   await waitFor(() => host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT) ||
     guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT), "No durable prompt was published: " + JSON.stringify({
