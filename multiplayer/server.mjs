@@ -132,7 +132,12 @@ export async function createMagicalAthleteServer({
       gateway.close(() => {
         gateway.coordinator.stopLeaseRenewals().then(async () => {
           if (hostLeaseGeneration !== null) {
-            await persistence.releaseHostLease(hostLeaseOwner, hostLeaseGeneration);
+            try { await persistence.releaseHostLease(hostLeaseOwner, hostLeaseGeneration); } catch (error) {
+              if (typeof logger.error === "function") logger.error(JSON.stringify({
+                level: "error", service: "magical-athlete-multiplayer",
+                operation: "releaseHostLease", errorName: error instanceof Error ? error.name : "UnknownError",
+              }));
+            }
             hostLeaseGeneration = null;
           }
           if (!server.listening) return resolve();
