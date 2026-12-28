@@ -16,22 +16,22 @@ function makeCoordinator(overrides = {}) {
   });
 }
 
-function readyTwo(coordinator) {
-  const room = coordinator.createRoom({
+async function readyTwo(coordinator) {
+  const room = await coordinator.createRoom({
     authenticatedPlayerId: "user-a", displayName: "A",
   });
-  coordinator.joinRoom({
+  await coordinator.joinRoom({
     code: room.code, authenticatedPlayerId: "user-b", displayName: "B",
   });
-  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-a", ready: true });
-  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-b", ready: true });
+  await coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-a", ready: true });
+  await coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-b", ready: true });
   return room.roomId;
 }
 
-test("creates and joins rooms with server-generated codes and authenticated seats", () => {
+test("creates and joins rooms with server-generated codes and authenticated seats", async () => {
   const coordinator = makeCoordinator();
-  const room = coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
-  const joined = coordinator.joinRoom({
+  const room = await coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
+  const joined = await coordinator.joinRoom({
     code: room.code.toLowerCase(), authenticatedPlayerId: "user-b", displayName: "B",
   });
   assert.equal(joined.players.length, 2);
@@ -39,19 +39,19 @@ test("creates and joins rooms with server-generated codes and authenticated seat
   assert.equal(coordinator.getRoomByCode(room.code).roomId, room.roomId);
 });
 
-test("requires host start after every seated player is ready", () => {
+test("requires host start after every seated player is ready", async () => {
   const coordinator = makeCoordinator();
-  const room = coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
-  coordinator.joinRoom({ code: room.code, authenticatedPlayerId: "user-b", displayName: "B" });
-  assert.throws(() => coordinator.startRoom({
+  const room = await coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
+  await coordinator.joinRoom({ code: room.code, authenticatedPlayerId: "user-b", displayName: "B" });
+  await assert.rejects(coordinator.startRoom({
     roomId: room.roomId, authenticatedPlayerId: "user-a",
   }), /ready/);
-  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-a", ready: true });
-  coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-b", ready: true });
-  assert.equal(coordinator.startRoom({
+  await coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-a", ready: true });
+  await coordinator.setReady({ roomId: room.roomId, authenticatedPlayerId: "user-b", ready: true });
+  assert.equal((await coordinator.startRoom({
     roomId: room.roomId, authenticatedPlayerId: "user-a",
-  }).room.status, "playing");
-  assert.throws(() => coordinator.startRoom({
+  })).room.status, "playing");
+  await assert.rejects(coordinator.startRoom({
     roomId: room.roomId, authenticatedPlayerId: "user-a",
   }), /not accepting/);
   coordinator.closeMatch(room.roomId, "test cleanup");
@@ -64,8 +64,8 @@ test("overrides spoofed action player IDs with authenticated socket identity", a
   coordinator = makeCoordinator({
     onPrompt: (_roomId, prompt) => promptResolve(prompt),
   });
-  const roomId = readyTwo(coordinator);
-  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const roomId = await readyTwo(coordinator);
+  await coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
   const prompt = await promptReady;
 
   const otherPlayerId = prompt.playerId === "user-a" ? "user-b" : "user-a";
@@ -94,13 +94,13 @@ test("disconnect and authenticated reconnect preserve a reserved seat and privat
   coordinator = makeCoordinator({
     onPrompt: (_roomId, prompt) => promptResolve(prompt),
   });
-  const roomId = readyTwo(coordinator);
-  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const roomId = await readyTwo(coordinator);
+  await coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
   const prompt = await promptReady;
   const playerId = prompt.playerId;
 
-  coordinator.disconnect({ roomId, authenticatedPlayerId: playerId, reconnectWindowMs: 5000 });
-  const view = coordinator.reconnect({ roomId, authenticatedPlayerId: playerId });
+  await coordinator.disconnect({ roomId, authenticatedPlayerId: playerId, reconnectWindowMs: 5000 });
+  const view = await coordinator.reconnect({ roomId, authenticatedPlayerId: playerId });
   assert.equal(view.room.players.find(player => player.playerId === playerId).connected, true);
   assert.equal(view.pendingPrompt.turnId, prompt.turnId);
   assert.equal("rng" in view.snapshot, false);
@@ -112,15 +112,15 @@ test("disconnect and authenticated reconnect preserve a reserved seat and privat
   await assert.rejects(coordinator.getMatchCompletion(roomId));
 });
 
-test("only seated players can request match resync or submit actions", () => {
+test("only seated players can request match resync or submit actions", async () => {
   const coordinator = makeCoordinator();
-  const room = coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
+  const room = await coordinator.createRoom({ authenticatedPlayerId: "user-a", displayName: "A" });
   assert.throws(() => coordinator.getMatchView({
     roomId: room.roomId, authenticatedPlayerId: "intruder",
   }), /not seated/);
 });
 
-test("rejects duplicate room codes rather than silently overwriting a room", () => {
+test("rejects duplicate room codes rather than silently overwriting a room", async () => {
   let index = 0;
   const coordinator = createRoomCoordinator({
     clock: () => 100,
@@ -128,8 +128,8 @@ test("rejects duplicate room codes rather than silently overwriting a room", () 
     generateRoomId: () => `id-${++index}`,
     generateSeed: () => "seed",
   });
-  coordinator.createRoom({ authenticatedPlayerId: "a", displayName: "A" });
-  assert.throws(() => coordinator.createRoom({
+  await coordinator.createRoom({ authenticatedPlayerId: "a", displayName: "A" });
+  await assert.rejects(coordinator.createRoom({
     authenticatedPlayerId: "b", displayName: "B",
   }), /unique room code/);
 });
@@ -160,8 +160,8 @@ test("coordinator marks the room finished when the authoritative cup completes",
     },
     onMatchFinished: (roomId, standings) => resolveFinished({ roomId, standings }),
   });
-  const roomId = readyTwo(coordinator);
-  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const roomId = await readyTwo(coordinator);
+  await coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
   const result = await finished;
   assert.equal(result.roomId, roomId);
   assert.equal(result.standings.length, 4);
@@ -192,11 +192,11 @@ test("auto-resolves an offline player's pending prompt when the reconnect window
       if (sentPrompts.length === 1) promptResolve(prompt);
     },
   });
-  const roomId = readyTwo(coordinator);
-  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const roomId = await readyTwo(coordinator);
+  await coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
   const prompt = await promptReady;
   now = 200;
-  coordinator.disconnect({
+  await coordinator.disconnect({
     roomId, authenticatedPlayerId: prompt.playerId, reconnectWindowMs: 1000,
   });
   assert.equal(scheduled.length, 1);
@@ -229,16 +229,16 @@ test("reconnecting before timeout cancels fallback and preserves the pending pro
     cancelSchedule: task => { task.cancelled = true; },
     onPrompt: (_roomId, prompt) => promptResolve(prompt),
   });
-  const roomId = readyTwo(coordinator);
-  coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
+  const roomId = await readyTwo(coordinator);
+  await coordinator.startRoom({ roomId, authenticatedPlayerId: "user-a" });
   const prompt = await promptReady;
   now = 200;
-  coordinator.disconnect({
+  await coordinator.disconnect({
     roomId, authenticatedPlayerId: prompt.playerId, reconnectWindowMs: 5000,
   });
   const task = scheduled[0];
   now = 300;
-  const view = coordinator.reconnect({ roomId, authenticatedPlayerId: prompt.playerId });
+  const view = await coordinator.reconnect({ roomId, authenticatedPlayerId: prompt.playerId });
   assert.equal(task.cancelled, true);
   task.callback();
   assert.equal(view.pendingPrompt.turnId, prompt.turnId);
