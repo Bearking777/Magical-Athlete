@@ -56,6 +56,7 @@ test("commits checkpoint through server-only RPC with action receipt", async () 
   const body = JSON.parse(calls[0].init.body);
   assert.equal(body.p_expected_sequence, 6);
   assert.equal(body.p_action_id, action.actionId);
+  assert.deepEqual(body.p_action_payload, action);
   assert.equal(body.p_request_hash, hashPlayerAction(action));
 });
 
@@ -174,4 +175,24 @@ test("finishes a match and persists player standings through the atomic lifecycl
   assert.match(request.url, /finish_match_record_atomic$/);
   assert.equal(request.body.p_state_version, 5);
   assert.deepEqual(request.body.p_standings, standings);
+});
+
+
+test("loads server-only recoverable match state through the recovery RPC", async () => {
+  let request;
+  const payload = [{ matchId: "match-1", sequence: 9, historyComplete: true }];
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_test",
+    fetchImpl: async (url, init) => {
+      request = { url, body: JSON.parse(init.body), headers: init.headers };
+      return response(200, payload);
+    },
+  });
+  const result = await persistence.loadRecoverableMatches();
+  assert.deepEqual(result, payload);
+  assert.match(request.url, /load_recoverable_matches$/);
+  assert.deepEqual(request.body, {});
+  assert.equal(request.headers.apikey, "sb_secret_test");
+  assert.equal("authorization" in request.headers, false);
 });
