@@ -96,6 +96,7 @@ require an account, network connection, or multiplayer configuration.
 - [x] Test server startup waits for recovery and fails closed if recovery state
   cannot be loaded.
 - [x] Test authenticated reconnect to a restored room.
+- [x] Build the production Docker image and smoke-test its health endpoint in CI.
 - [x] Test leaderboard aggregation in a rolled-back database transaction.
 - [ ] Simulate two, three, and four real browser clients on separate devices.
 - [ ] Test full disconnect/reconnect during draft, race, and between races.
@@ -153,7 +154,7 @@ the draft pull request remains unmerged.
 ## Verification
 
 GitHub Actions currently runs the full `multiplayer/*.test.mjs` suite on
-pushes. The latest verified run completed with **196 tests passing and zero
+pushes. The latest verified run completed with **197 tests passing and zero
 failures**. Database migrations are applied to the connected Supabase project;
 security, performance, and health checks report no issues.
 
