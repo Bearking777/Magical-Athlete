@@ -125,21 +125,7 @@ test("fails the match instead of advancing when a durable snapshot checkpoint fa
 });
 
 
-test("restores duplicate-action history before the authoritative match starts", () => {
-  let prompt;
-  const source = createAuthoritativeMatch({
-    roomId: "room-action-history-source",
-    playerIdsBySeat: ["human-a", null, null, null],
-    seed: "action-history-source",
-    onPrompt: value => { prompt = value; },
-  });
-  const pending = source.start();
-  // Start schedules the first prompt asynchronously; this test only exercises
-  // the pre-start API below, so close the source without waiting for input.
-  source.close("test cleanup");
-  pending.catch(() => {});
-  assert.equal(prompt, undefined);
-
+test("restores duplicate-action history before the authoritative match starts", async () => {
   const savedHistory = {
     version: 1,
     actions: [{
@@ -151,15 +137,27 @@ test("restores duplicate-action history before the authoritative match starts", 
       value: "hare",
     }],
   };
+  let resolvePrompt;
+  const promptReady = new Promise(resolve => { resolvePrompt = resolve; });
   const target = createAuthoritativeMatch({
     roomId: "room-action-history-target",
     playerIdsBySeat: ["human-a", null, null, null],
     seed: "action-history-target",
+    onPrompt: resolvePrompt,
   });
   assert.equal(target.restoreActionHistory(savedHistory), 1);
+  const completion = target.start();
+  const prompt = await promptReady;
+  assert.equal(prompt.turnId, "prompt-2");
   assert.equal(target.submitAction({
     version: 1, actionId: "already-accepted", type: "draft.pick",
     playerId: "human-a", turnId: "prompt-1", value: "hare",
-  }).code, "MATCH_NOT_RUNNING");
-  assert.throws(() => target.restoreActionHistory({ version: 1, actions: [] }), /empty gate/);
+  }).duplicate, true);
+  assert.equal(target.submitAction({
+    version: 1, actionId: "fresh-action", type: prompt.type,
+    playerId: "human-a", turnId: prompt.turnId, value: prompt.allowedChoices[0],
+  }).ok, true);
+  target.close("test cleanup");
+  await assert.rejects(completion, /test cleanup/);
+  assert.throws(() => target.restoreActionHistory({ version: 1, actions: [] }), /before the match starts/);
 });
