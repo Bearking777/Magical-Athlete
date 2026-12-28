@@ -2,7 +2,7 @@ import { Engine } from "./engine.mjs";
 import { SeededRng } from "./seeded-rng.mjs";
 import { createInputBroker } from "./input-broker.mjs";
 import { createMultiplayerEngineHooks } from "./multiplayer-engine-hooks.mjs";
-import { serializeEngineState, toPublicEngineSnapshot, isSafeExecutionCheckpoint } from "./engine-state.mjs";
+import { serializeEngineState, restoreEngineState, toPublicEngineSnapshot, isSafeExecutionCheckpoint } from "./engine-state.mjs";
 
 /**
  * Run one authoritative four-race cup in a long-lived server process.
@@ -19,6 +19,9 @@ export function createAuthoritativeMatch({
   onSnapshot = async () => {},
   onNarration = () => {},
   onCallbackError = () => {},
+  recoverySnapshot = null,
+  actionHistory = null,
+  pendingPrompt = null,
 }) {
   if (typeof roomId !== "string" || !roomId.trim()) {
     throw new TypeError("roomId is required.");
@@ -51,6 +54,18 @@ export function createAuthoritativeMatch({
   });
   engine = new Engine(hooks);
 
+  if (recoverySnapshot !== null) {
+    if (pendingPrompt !== null) {
+      throw new Error("Cannot resume a match with an unresolved player prompt.");
+    }
+    if (!isSafeExecutionCheckpoint(recoverySnapshot)) {
+      throw new Error("Match snapshot is not at a safe recovery checkpoint.");
+    }
+    restoreEngineState(engine, recoverySnapshot);
+  }
+
+  if (actionHistory !== null) broker.restoreActionHistory(actionHistory);
+
   let status = "created";
   let completionPromise = null;
   let failure = null;
@@ -67,13 +82,36 @@ export function createAuthoritativeMatch({
   }
 
   async function runCup() {
-    await checkpointCupPhase("cup-drafting");
-    await engine.draft();
-    await checkpointCupPhase("draft-complete");
-    for (let race = 0; race < 4; race++) {
+    let phase = engine.execution.phase;
+    let firstRace = 0;
+    let raceAlreadySelected = false;
+
+    if (phase === "idle") {
+      await checkpointCupPhase("cup-drafting");
+      await engine.draft();
+      await checkpointCupPhase("draft-complete");
+      phase = "draft-complete";
+    }
+    if (phase === "cup-complete") return engine.standings();
+    if (phase === "draft-complete") {
+      firstRace = 0;
+    } else if (phase === "race-selection") {
+      firstRace = engine.raceIndex;
+    } else if (phase === "race-ready" || phase === "between-turns") {
+      firstRace = engine.raceIndex;
+      raceAlreadySelected = true;
+    } else if (phase === "race-advancing" || phase === "race-complete") {
+      firstRace = engine.raceIndex + 1;
+    } else {
+      throw new Error(`Cannot resume cup from execution phase: ${phase}.`);
+    }
+
+    for (let race = firstRace; race < 4; race++) {
       engine.raceIndex = race;
-      await checkpointCupPhase("race-selection", race);
-      await engine.pickRacers();
+      if (!(race === firstRace && raceAlreadySelected)) {
+        await checkpointCupPhase("race-selection", race);
+        await engine.pickRacers();
+      }
       await checkpointCupPhase("race-running", race);
       await engine.runRace();
       await checkpointCupPhase("race-advancing", race);
