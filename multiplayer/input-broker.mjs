@@ -121,8 +121,15 @@ export function createInputBroker({ onPrompt = () => {}, firstTurnNumber = 1 } =
     getPendingPrompt: () => pending?.prompt ?? null,
     // Historical receipts may be checkpointed with the engine snapshot. This
     // restores duplicate protection only; it does not recreate an engine wait.
-    getActionHistory: () => gate.snapshot(),
-    restoreActionHistory: state => gate.restore(state),
+    getActionHistory: () => ({ ...gate.snapshot(), nextPromptNumber: nextNumber }),
+    restoreActionHistory: state => {
+      if (!state || !Number.isSafeInteger(state.nextPromptNumber) || state.nextPromptNumber < 1) {
+        throw new TypeError("Input broker recovery state is malformed.");
+      }
+      const restored = gate.restore(state);
+      nextNumber = state.nextPromptNumber;
+      return restored;
+    },
     get isClosed() { return closed; },
   });
 }
