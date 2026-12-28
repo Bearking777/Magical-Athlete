@@ -54,6 +54,9 @@ export function createRoomCoordinator({
   generateRoomId = secureId,
   generateSeed = secureSeed,
   generateActionId = secureId,
+  generateLeaseOwner = secureId,
+  leaseTtlSeconds = 30,
+  leaseRenewIntervalMs = 10000,
   schedule = (callback, delay) => setTimeout(callback, delay),
   cancelSchedule = handle => clearTimeout(handle),
   onRoomState = () => {},
@@ -67,17 +70,28 @@ export function createRoomCoordinator({
   persistence = null,
 } = {}) {
   for (const [name, callback] of Object.entries({
-    clock, generateRoomCode, generateRoomId, generateSeed, generateActionId,
+    clock, generateRoomCode, generateRoomId, generateSeed, generateActionId, generateLeaseOwner,
     schedule, cancelSchedule, onRoomState, onPrompt, onEvent, onNarration,
     onMatchFinished, onMatchError, onCallbackError,
   })) {
     if (typeof callback !== "function") throw new TypeError(`${name} must be a function.`);
   }
 
+  if (!Number.isSafeInteger(leaseTtlSeconds) || leaseTtlSeconds < 10 || leaseTtlSeconds > 120 ||
+      !Number.isSafeInteger(leaseRenewIntervalMs) || leaseRenewIntervalMs < 1000 || leaseRenewIntervalMs >= leaseTtlSeconds * 1000) {
+    throw new TypeError("Lease TTL and renewal interval are invalid.");
+  }
+  const leaseOwner = generateLeaseOwner();
+  if (typeof leaseOwner !== "string" || !leaseOwner.trim() || leaseOwner.length > 128) {
+    throw new TypeError("generateLeaseOwner must return a non-empty identifier of at most 128 characters.");
+  }
   const rooms = new Map();
   const roomIdsByCode = new Map();
   const matches = new Map();
   const fallbackTimers = new Map();
+  const leaseTimers = new Map();
+  const leaseGenerations = new Map();
+  const matchIdsByRoom = new Map();
   const pendingActions = new Map();
   const roomCommandQueues = new Map();
 
@@ -100,6 +114,11 @@ export function createRoomCoordinator({
       typeof persistence.finishMatchRecord !== "function")) {
     throw new TypeError("persistence must implement the complete multiplayer persistence contract.");
   }
+
+  const leasesEnabled = !!persistence &&
+    typeof persistence.acquireMatchLease === "function" &&
+    typeof persistence.renewMatchLease === "function" &&
+    typeof persistence.releaseMatchLease === "function";
 
   async function persistRoom(room) {
     if (!persistence) return;
@@ -263,6 +282,30 @@ export function createRoomCoordinator({
     return clone(next);
   }
 
+  function cancelLeaseRenewal(roomId) {
+    const timer = leaseTimers.get(roomId);
+    if (timer !== undefined) cancelSchedule(timer);
+    leaseTimers.delete(roomId);
+  }
+
+  function scheduleLeaseRenewal(roomId, matchId, generation) {
+    if (!leasesEnabled || !Number.isSafeInteger(generation) || generation < 1) return;
+    cancelLeaseRenewal(roomId);
+    const timer = schedule(async () => {
+      try {
+        const renewed = await persistence.renewMatchLease(matchId, leaseOwner, generation, leaseTtlSeconds);
+        if (renewed !== true) throw new Error("Durable match ownership lease was lost.");
+        if (matches.get(roomId)?.getStatus() === "running") scheduleLeaseRenewal(roomId, matchId, generation);
+      } catch (error) {
+        cancelLeaseRenewal(roomId);
+        reportCallbackError(error, "renewMatchLease", roomId);
+        const active = matches.get(roomId);
+        if (active?.getStatus() === "running") active.close("Host lost its durable match lease.");
+      }
+    }, leaseRenewIntervalMs);
+    leaseTimers.set(roomId, timer);
+  }
+
   function createMatchInstance({
     room,
     playerIdsBySeat,
@@ -271,10 +314,12 @@ export function createRoomCoordinator({
     expectedSequence = 0,
     recoverySnapshot = null,
     actionHistory = null,
+    leaseGeneration = null,
   }) {
     const roomId = room.roomId;
     let durableMatchId = matchId;
     let durableSequence = expectedSequence;
+    let durableLeaseGeneration = leaseGeneration;
     let match;
     match = createAuthoritativeMatch({
       roomId,
@@ -284,7 +329,7 @@ export function createRoomCoordinator({
       actionHistory,
       onPrompt: async prompt => {
         if (persistence && durableMatchId) {
-          const saved = await persistence.setMatchPendingPrompt(durableMatchId, prompt);
+          const saved = await persistence.setMatchPendingPrompt(durableMatchId, prompt, leaseOwner, durableLeaseGeneration);
           if (saved !== true) throw new Error("Could not durably save the pending match prompt.");
         }
         const currentRoom = rooms.get(roomId) ?? room;
@@ -307,6 +352,8 @@ export function createRoomCoordinator({
             pendingPrompt: match.getPendingPrompt(),
             action: pending?.action ?? null,
             actionOutcome: pending ? { accepted: true, source: pending.source } : null,
+            leaseOwner,
+            leaseGeneration: durableLeaseGeneration,
           });
           if (!checkpoint || checkpoint.ok !== true || !Number.isSafeInteger(checkpoint.sequence)) {
             throw new Error(checkpoint?.code === "SEQUENCE_CONFLICT"
@@ -330,44 +377,54 @@ export function createRoomCoordinator({
     });
     return Object.freeze({
       match,
-      setDurableCursor(id, sequence) {
+      setDurableCursor(id, sequence, generation = null) {
         durableMatchId = id;
         durableSequence = sequence;
+        durableLeaseGeneration = generation;
       },
     });
   }
 
-  function observeMatchCompletion(roomId, match, matchId) {
+  function observeMatchCompletion(roomId, match, matchId, leaseGeneration = null) {
     const completion = match.start();
+    if (matchId && leaseGeneration !== null) scheduleLeaseRenewal(roomId, matchId, leaseGeneration);
     completion.then(async standings => {
       cancelRoomFallbacks(roomId);
+      cancelLeaseRenewal(roomId);
       await enqueueRoomCommand(roomId, async () => {
         const current = rooms.get(roomId);
         if (current?.status === "playing") {
           const finished = finishRoom(current, { now: clock() });
           if (persistence) {
-            const result = await persistence.finishMatchRecord({ matchId, room: finished, standings });
+            const result = await persistence.finishMatchRecord({ matchId, room: finished, standings, leaseOwner, leaseGeneration });
             if (!result || result.ok !== true) throw new Error("Durable match completion was rejected.");
           }
           rooms.set(roomId, finished);
           emitRoom(finished);
         }
       });
+      leaseGenerations.delete(roomId);
+      matchIdsByRoom.delete(roomId);
       try { onMatchFinished(roomId, standings); } catch (error) {
         reportCallbackError(error, "onMatchFinished", roomId);
       }
     }).catch(async error => {
       cancelRoomFallbacks(roomId);
+      cancelLeaseRenewal(roomId);
       const pending = pendingActions.get(roomId);
       if (pending) {
         pendingActions.delete(roomId);
         pending.reject(error);
       }
-      if (persistence && matchId && typeof persistence.abortMatchRecovery === "function") {
-        try { await persistence.abortMatchRecovery(matchId, "runtime-match-failure"); } catch (abortError) {
+      const shuttingDown = error instanceof Error && error.message === "Host is shutting down.";
+      const generation = leaseGenerations.get(roomId) ?? leaseGeneration;
+      if (!shuttingDown && persistence && matchId && generation !== null && typeof persistence.abortMatchRecovery === "function") {
+        try { await persistence.abortMatchRecovery(matchId, "runtime-match-failure", leaseOwner, generation); } catch (abortError) {
           reportCallbackError(abortError, "abortFailedMatch", roomId);
         }
       }
+      leaseGenerations.delete(roomId);
+      matchIdsByRoom.delete(roomId);
       try { onMatchError(roomId, error); } catch (callbackError) {
         reportCallbackError(callbackError, "onMatchError", roomId);
       }
@@ -388,11 +445,12 @@ export function createRoomCoordinator({
       room: next,
       playerIdsBySeat,
       seed: generateSeed(),
+      leaseGeneration: leasesEnabled ? 1 : null,
     });
     let matchId = null;
     let expectedSequence = 0;
     if (persistence) {
-      matchId = await persistence.startMatchRecord(next, ENGINE_STATE_VERSION);
+      matchId = await persistence.startMatchRecord(next, ENGINE_STATE_VERSION, leasesEnabled ? leaseOwner : null);
       if (typeof matchId !== "string" || !matchId.trim()) {
         throw new Error("Supabase did not return a match ID.");
       }
@@ -402,18 +460,24 @@ export function createRoomCoordinator({
         event: { type: "matchStarted", data: { roomId } },
         engineSnapshot: instance.match.getSnapshot(),
         pendingPrompt: null,
+        leaseOwner: leasesEnabled ? leaseOwner : null,
+        leaseGeneration: leasesEnabled ? 1 : null,
       });
       if (!initial || initial.ok !== true || initial.sequence !== 1) {
         throw new Error("Could not durably initialize the match checkpoint.");
       }
       expectedSequence = initial.sequence;
-      instance.setDurableCursor(matchId, expectedSequence);
+      instance.setDurableCursor(matchId, expectedSequence, leasesEnabled ? 1 : null);
+      if (leasesEnabled) {
+        leaseGenerations.set(roomId, 1);
+        matchIdsByRoom.set(roomId, matchId);
+      }
     }
 
     rooms.set(roomId, next);
     matches.set(roomId, instance.match);
     emitRoom(next);
-    observeMatchCompletion(roomId, instance.match, matchId);
+    observeMatchCompletion(roomId, instance.match, matchId, leasesEnabled ? 1 : null);
     return { room: clone(next), matchStatus: instance.match.getStatus() };
   }
 
@@ -431,6 +495,15 @@ export function createRoomCoordinator({
       if (typeof matchId !== "string" || !matchId.trim()) {
         result.skipped++;
         continue;
+      }
+      let leaseGeneration = null;
+      if (leasesEnabled) {
+        const lease = await persistence.acquireMatchLease(matchId, leaseOwner, leaseTtlSeconds);
+        if (!lease || lease.ok !== true || !Number.isSafeInteger(lease.leaseGeneration) || lease.leaseGeneration < 1) {
+          result.skipped++;
+          continue;
+        }
+        leaseGeneration = lease.leaseGeneration;
       }
       let reason = null;
       if (record.status !== "running") reason = "match-not-running";
@@ -460,13 +533,18 @@ export function createRoomCoordinator({
             expectedSequence: record.sequence,
             recoverySnapshot: record.engineSnapshot,
             actionHistory: record.actionHistory,
+            leaseGeneration,
           });
           rooms.set(room.roomId, room);
           roomIdsByCode.set(room.code, room.roomId);
           matches.set(room.roomId, instance.match);
+          if (leaseGeneration !== null) {
+            leaseGenerations.set(room.roomId, leaseGeneration);
+            matchIdsByRoom.set(room.roomId, matchId);
+          }
           registered = true;
           emitRoom(room);
-          observeMatchCompletion(room.roomId, instance.match, matchId);
+          observeMatchCompletion(room.roomId, instance.match, matchId, leaseGeneration);
           result.loaded++;
         } catch (error) {
           reason = error instanceof Error ? error.message : "invalid-recovery-state";
@@ -474,11 +552,13 @@ export function createRoomCoordinator({
             rooms.delete(room.roomId);
             roomIdsByCode.delete(room.code);
             matches.delete(room.roomId);
+            leaseGenerations.delete(room.roomId);
+            matchIdsByRoom.delete(room.roomId);
           }
         }
       }
       if (reason) {
-        const aborted = await persistence.abortMatchRecovery(matchId, reason.slice(0, 160));
+        const aborted = await persistence.abortMatchRecovery(matchId, reason.slice(0, 160), leaseOwner, leaseGeneration);
         if (!aborted || aborted.ok !== true) {
           throw new Error("Could not safely abort an unrecoverable persisted match.");
         }
@@ -654,8 +734,24 @@ export function createRoomCoordinator({
     return match.getCompletion();
   }
 
+  async function stopLeaseRenewals() {
+    const releases = [];
+    for (const [roomId, matchId] of matchIdsByRoom) {
+      cancelLeaseRenewal(roomId);
+      const match = matches.get(roomId);
+      if (match?.getStatus() === "running") match.close("Host is shutting down.");
+      const generation = leaseGenerations.get(roomId);
+      if (generation !== undefined && leasesEnabled) releases.push(persistence.releaseMatchLease(matchId, leaseOwner, generation));
+      leaseGenerations.delete(roomId);
+      matchIdsByRoom.delete(roomId);
+    }
+    const results = await Promise.allSettled(releases);
+    for (const result of results) if (result.status === "rejected") reportCallbackError(result.reason, "releaseMatchLease", null);
+  }
+
   function closeMatch(roomId, reason) {
     cancelRoomFallbacks(roomId);
+    cancelLeaseRenewal(roomId);
     const match = matches.get(roomId);
     if (match) match.close(reason);
     const pending = pendingActions.get(roomId);
@@ -679,5 +775,6 @@ export function createRoomCoordinator({
     getMatchCompletion,
     closeMatch,
     recoverMatches,
+    stopLeaseRenewals,
   });
 }
