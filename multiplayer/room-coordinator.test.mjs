@@ -329,6 +329,8 @@ test("safely aborts a persisted match whose prompt cannot be reconstructed", asy
       status: "running",
       pendingPrompt: { turnId: "prompt-9" },
       historyComplete: true,
+      actionHistory: { version: 1, actions: [], nextPromptNumber: 1 },
+      engineSnapshot: {},
       sequence: 8,
     }],
     abortMatchRecovery: async (_matchId, reason) => {
