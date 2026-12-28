@@ -23,7 +23,7 @@ export type Database = {
         Args: { p_action_id?: string; p_action_outcome?: Json; p_action_user_id?: string; p_engine_snapshot: Json; p_event_data: Json; p_event_type: string; p_expected_sequence: number; p_match_id: string; p_pending_prompt?: Json; p_request_hash?: string }
         Returns: Json
       }
-      create_match_record: { Args: { p_engine_state_version?: number; p_room_id: string }; Returns: string }
+      abort_unrecoverable_match: {\n        Args: { p_match_id: string; p_reason: string }\n        Returns: Json\n      }\n      create_match_record: { Args: { p_engine_state_version?: number; p_room_id: string }; Returns: string }
       finish_match_record_atomic: { Args: { p_match_id: string; p_room_state: Json; p_standings: Json; p_state_version: number }; Returns: Json }
       load_recoverable_matches: {
         Args: Record<PropertyKey, never>
