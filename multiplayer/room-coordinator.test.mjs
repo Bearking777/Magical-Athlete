@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoomCoordinator } from "./room-coordinator.mjs";
+import { createAuthoritativeMatch } from "./authoritative-match.mjs";
 import { createPlayerAction } from "./protocol.mjs";
 
 function makeCoordinator(overrides = {}) {
@@ -247,4 +248,103 @@ test("reconnecting before timeout cancels fallback and preserves the pending pro
   }).pendingPrompt.turnId, prompt.turnId);
   coordinator.closeMatch(roomId, "test cleanup");
   await assert.rejects(coordinator.getMatchCompletion(roomId));
+});
+
+
+test("rehydrates a safe persisted match and resumes it through cup completion", async () => {
+  let coordinator;
+  let actionNumber = 0;
+  let finish;
+  const finished = new Promise(resolve => { finish = resolve; });
+  const playerIdsBySeat = ["user-a", "user-b", null, null];
+  const source = createAuthoritativeMatch({
+    roomId: "room-recovery",
+    playerIdsBySeat,
+    seed: "recovery-test-seed",
+  });
+  const room = {
+    roomId: "room-recovery",
+    code: "K7M4Q9",
+    status: "playing",
+    stateVersion: 2,
+    hostPlayerId: "user-a",
+    createdAt: 1,
+    updatedAt: 2,
+    startedAt: 2,
+    players: [
+      { playerId: "user-a", displayName: "A", seat: 0, ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null },
+      { playerId: "user-b", displayName: "B", seat: 1, ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null },
+    ],
+  };
+  const persistence = {
+    persistRoomState: async () => ({ ok: true }),
+    startMatchRecord: async () => "new-match",
+    setMatchPendingPrompt: async () => true,
+    commitMatchCheckpoint: async ({ expectedSequence }) => ({ ok: true, sequence: expectedSequence + 1 }),
+    finishMatchRecord: async () => ({ ok: true }),
+    loadRecoverableMatches: async () => [{
+      room,
+      matchId: "persisted-match",
+      engineSnapshot: source.getSnapshot(),
+      pendingPrompt: null,
+      sequence: 1,
+      status: "running",
+      historyComplete: true,
+      actionHistory: source.getActionHistory(),
+    }],
+    abortMatchRecovery: async () => ({ ok: true }),
+  };
+  coordinator = makeCoordinator({
+    persistence,
+    onPrompt: (roomId, prompt) => {
+      const value = prompt.type === "roll.request" ? true
+        : prompt.type === "power.confirm" ? false
+          : prompt.allowedChoices[0];
+      queueMicrotask(() => coordinator.submitAction({
+        roomId,
+        authenticatedPlayerId: prompt.playerId,
+        action: createPlayerAction({
+          actionId: `recovered-${++actionNumber}`,
+          type: prompt.type,
+          playerId: prompt.playerId,
+          turnId: prompt.turnId,
+          value,
+        }),
+      }));
+    },
+    onMatchFinished: (roomId, standings) => finish({ roomId, standings }),
+  });
+  const result = await coordinator.recoverMatches();
+  assert.deepEqual(result, { loaded: 1, aborted: 0, skipped: 0 });
+  assert.equal(coordinator.getRoom("room-recovery").status, "playing");
+  const completed = await finished;
+  assert.equal(completed.roomId, "room-recovery");
+  assert.equal(completed.standings.length, 4);
+  assert.equal(coordinator.getRoom("room-recovery").status, "finished");
+});
+
+test("safely aborts a persisted match whose prompt cannot be reconstructed", async () => {
+  let abortReason = null;
+  const persistence = {
+    persistRoomState: async () => ({ ok: true }),
+    startMatchRecord: async () => "new-match",
+    setMatchPendingPrompt: async () => true,
+    commitMatchCheckpoint: async () => ({ ok: true, sequence: 2 }),
+    finishMatchRecord: async () => ({ ok: true }),
+    loadRecoverableMatches: async () => [{
+      matchId: "unsafe-match",
+      status: "running",
+      pendingPrompt: { turnId: "prompt-9" },
+      historyComplete: true,
+      sequence: 8,
+    }],
+    abortMatchRecovery: async (_matchId, reason) => {
+      abortReason = reason;
+      return { ok: true };
+    },
+  };
+  const coordinator = makeCoordinator({ persistence });
+  const result = await coordinator.recoverMatches();
+  assert.deepEqual(result, { loaded: 0, aborted: 1, skipped: 0 });
+  assert.equal(abortReason, "unresolved-player-prompt");
 });
