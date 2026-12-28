@@ -60,10 +60,10 @@ retries so the caller does not apply the same player choice twice.
 The cache is process-local for fast duplicate detection, while accepted action
 receipts and canonical payloads are committed atomically with the resulting
 engine checkpoint in Supabase. On restart, the recent durable history is
-restored before the match resumes. Database sequence checks protect checkpoint ordering, and a renewable
-per-match lease with a fencing generation prevents stale hosts from mutating
-a match. Cross-host room routing and shared room-command coordination are
-still required before running multiple host instances.
+restored before the match resumes. A singleton host lease prevents a second process from starting, and renewable
+per-match leases with fencing generations prevent stale hosts from mutating a
+match. Cross-host room routing and shared room-command coordination are still
+required before running multiple host instances.
 
 Run all multiplayer foundation tests from the repository root:
 
