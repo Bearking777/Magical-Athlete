@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 import { createWebSocketGateway } from "./websocket-gateway.mjs";
 import { readServerConfig } from "./server-config.mjs";
+import { createSupabasePersistence } from "./supabase-persistence.mjs";
 
 /**
  * Build the runnable, single-process multiplayer host.
@@ -25,6 +26,13 @@ export async function createMagicalAthleteServer({
     throw new TypeError("The auth module must export verifyAccessToken(token).");
   }
 
+  const persistence = config.persistenceEnabled
+    ? createSupabasePersistence({
+      projectUrl: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY,
+    })
+    : null;
+
   const server = createServer((request, response) => {
     if (request.method === "GET" && request.url === "/healthz") {
       response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -43,6 +51,7 @@ export async function createMagicalAthleteServer({
     server,
     WebSocketServer: WebSocketServerImpl,
     authenticateAccessToken: token => verifyAccessToken(token),
+    coordinatorOptions: { persistence },
     allowedOrigins: config.allowedOrigins,
     path: config.webSocketPath,
     maxMessagesPerWindow: config.maxMessagesPerWindow,
@@ -97,7 +106,7 @@ async function main() {
     address,
     websocketPath: app.config.webSocketPath,
     allowedOrigins: app.config.allowedOrigins,
-    persistence: "in-memory-single-process",
+    persistence: app.config.persistenceEnabled ? "supabase-checkpointed-single-process" : "in-memory-single-process",
   }) + "\n");
 
   let stopping = false;
