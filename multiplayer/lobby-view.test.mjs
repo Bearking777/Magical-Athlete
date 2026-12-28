@@ -117,3 +117,54 @@ test("surfaces errors as accessible alerts and catches rejected UI actions", asy
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(reported.message, "offline");
 });
+
+
+test("loads and renders authenticated personal statistics and aggregate leaderboard", async () => {
+  const f = fixture({
+    connection: "authenticated",
+    identity: { playerId: "p1", displayName: "Alice" },
+  });
+  let leaderboardCalls = 0;
+  let personalCalls = 0;
+  const view = mountMultiplayerLobby({
+    root: f.root,
+    controller: f.controller,
+    loadLeaderboard: async () => {
+      leaderboardCalls++;
+      return [
+        { rank: 1, displayName: "Alice", wins: 3, matchesPlayed: 5, totalPoints: 24, averageRank: 1.4 },
+        { rank: 1, displayName: "Bob", wins: 3, matchesPlayed: 5, totalPoints: 24, averageRank: 1.6 },
+      ];
+    },
+    loadMyStats: async () => {
+      personalCalls++;
+      return { matchesPlayed: 5, wins: 3, totalPoints: 24, averageRank: 1.4 };
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(leaderboardCalls, 1);
+  assert.equal(personalCalls, 1);
+  assert.ok(f.root.all().some(node => node.textContent.includes("Your record: 3 wins / 5 matches")));
+  assert.ok(f.root.all().some(node => node.textContent.includes("#1 Alice — 3 wins · 24 points")));
+  assert.ok(f.root.all().some(node => node.textContent.includes("#1 Bob — 3 wins · 24 points")));
+  f.root.findButton("REFRESH STATS").click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(leaderboardCalls, 2);
+  assert.equal(personalCalls, 2);
+  view.dispose();
+});
+
+test("shows a safe stats error without breaking the lobby", async () => {
+  const f = fixture({
+    connection: "authenticated",
+    identity: { playerId: "p1", displayName: "Alice" },
+  });
+  mountMultiplayerLobby({
+    root: f.root,
+    controller: f.controller,
+    loadLeaderboard: async () => { throw new Error("Stats temporarily unavailable."); },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(f.root.all().some(node => node.textContent === "Stats temporarily unavailable."));
+  assert.ok(f.root.findButton("LOAD STATS"));
+});
