@@ -134,7 +134,7 @@ export function createSupabasePersistence({
       });
     },
 
-    finishMatchRecord({ matchId, room }) {
+    finishMatchRecord({ matchId, room, standings }) {
       if (!room || room.status !== "finished" || !Number.isSafeInteger(room.stateVersion)) {
         throw new TypeError("A finished room with a valid state version is required.");
       }
@@ -142,7 +142,7 @@ export function createSupabasePersistence({
         p_match_id: required(matchId, "matchId"),
         p_room_state: room,
         p_state_version: room.stateVersion,
-        p_standings: arguments[0].standings,
+        p_standings: standings,
       });
     },
 
