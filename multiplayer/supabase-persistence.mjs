@@ -9,7 +9,15 @@ const RPC = Object.freeze({
   finishMatch: "finish_match_record_atomic",
   recoverable: "load_recoverable_matches",
   abortRecovery: "abort_unrecoverable_match",
+  acquireLease: "acquire_match_lease",
+  renewLease: "renew_match_lease",
+  releaseLease: "release_match_lease",
 });
+
+function positiveInteger(value, name) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(name + " must be a positive safe integer.");
+  return value;
+}
 
 function required(value, name) {
   if (typeof value !== "string" || !value.trim()) {
@@ -145,7 +153,7 @@ export function createSupabasePersistence({
       return rpc(RPC.room, roomArgs(room));
     },
 
-    startMatchRecord(room, engineStateVersion = 1) {
+    startMatchRecord(room, engineStateVersion = 1, leaseOwner) {
       if (!Number.isSafeInteger(engineStateVersion) || engineStateVersion < 1) {
         throw new TypeError("engineStateVersion must be a positive safe integer.");
       }
@@ -161,10 +169,11 @@ export function createSupabasePersistence({
         p_state_version: args.p_state_version,
         p_members: args.p_members,
         p_engine_state_version: engineStateVersion,
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
       });
     },
 
-    finishMatchRecord({ matchId, room, standings }) {
+    finishMatchRecord({ matchId, room, standings, leaseOwner, leaseGeneration }) {
       if (!room || room.status !== "finished" || !Number.isSafeInteger(room.stateVersion)) {
         throw new TypeError("A finished room with a valid state version is required.");
       }
@@ -173,6 +182,8 @@ export function createSupabasePersistence({
         p_room_state: room,
         p_state_version: room.stateVersion,
         p_standings: standings,
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
 
@@ -186,10 +197,12 @@ export function createSupabasePersistence({
       });
     },
 
-    setMatchPendingPrompt(matchId, prompt) {
+    setMatchPendingPrompt(matchId, prompt, leaseOwner, leaseGeneration) {
       return rpc(RPC.prompt, {
         p_match_id: required(matchId, "matchId"),
         p_pending_prompt: prompt ?? null,
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
 
@@ -197,10 +210,37 @@ export function createSupabasePersistence({
       return rpc(RPC.recoverable, {});
     },
 
-    abortMatchRecovery(matchId, reason) {
+    abortMatchRecovery(matchId, reason, leaseOwner, leaseGeneration) {
       return rpc(RPC.abortRecovery, {
         p_match_id: required(matchId, "matchId"),
         p_reason: required(reason, "reason").slice(0, 160),
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
+      });
+    },
+
+    acquireMatchLease(matchId, leaseOwner, ttlSeconds = 30) {
+      return rpc(RPC.acquireLease, {
+        p_match_id: required(matchId, "matchId"),
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_ttl_seconds: positiveInteger(ttlSeconds, "ttlSeconds"),
+      });
+    },
+
+    renewMatchLease(matchId, leaseOwner, leaseGeneration, ttlSeconds = 30) {
+      return rpc(RPC.renewLease, {
+        p_match_id: required(matchId, "matchId"),
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
+        p_ttl_seconds: positiveInteger(ttlSeconds, "ttlSeconds"),
+      });
+    },
+
+    releaseMatchLease(matchId, leaseOwner, leaseGeneration) {
+      return rpc(RPC.releaseLease, {
+        p_match_id: required(matchId, "matchId"),
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
 
@@ -212,6 +252,8 @@ export function createSupabasePersistence({
       pendingPrompt = null,
       action = null,
       actionOutcome = null,
+      leaseOwner,
+      leaseGeneration,
     }) {
       if (!Number.isSafeInteger(expectedSequence) || expectedSequence < 0) {
         throw new TypeError("expectedSequence must be a non-negative safe integer.");
@@ -236,6 +278,8 @@ export function createSupabasePersistence({
         p_request_hash: receipt ? hashPlayerAction(receipt) : null,
         p_action_outcome: receipt ? (actionOutcome ?? { accepted: true }) : null,
         p_action_payload: receipt,
+        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
   });
