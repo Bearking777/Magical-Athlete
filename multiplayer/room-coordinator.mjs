@@ -9,6 +9,7 @@ import {
   finishRoom,
 } from "./room-state.mjs";
 import { createAuthoritativeMatch } from "./authoritative-match.mjs";
+import { ENGINE_STATE_VERSION } from "./engine-state.mjs";
 import { ACTION_PROTOCOL_VERSION, PLAYER_ACTION_TYPES } from "./protocol.mjs";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -62,6 +63,7 @@ export function createRoomCoordinator({
   onMatchFinished = () => {},
   onMatchError = () => {},
   onCallbackError = () => {},
+  persistence = null,
 } = {}) {
   for (const [name, callback] of Object.entries({
     clock, generateRoomCode, generateRoomId, generateSeed, generateActionId,
@@ -75,6 +77,20 @@ export function createRoomCoordinator({
   const roomIdsByCode = new Map();
   const matches = new Map();
   const fallbackTimers = new Map();
+  const pendingActions = new Map();
+
+  if (persistence !== null && (!persistence ||
+      typeof persistence.persistRoomState !== "function" ||
+      typeof persistence.startMatchRecord !== "function" ||
+      typeof persistence.setMatchPendingPrompt !== "function" ||
+      typeof persistence.commitMatchCheckpoint !== "function" ||
+      typeof persistence.finishMatchRecord !== "function")) {
+    throw new TypeError("persistence must implement the complete multiplayer persistence contract.");
+  }
+
+  async function persistRoom(room) {
+    if (persistence) await persistence.persistRoomState(room);
+  }
 
   function reportCallbackError(error, callbackName, roomId) {
     try { onCallbackError({ error, callbackName, roomId }); } catch { /* isolate transport callbacks */ }
@@ -141,14 +157,19 @@ export function createRoomCoordinator({
         reportCallbackError(new Error("Fallback action ID generator returned an invalid ID."), "generateActionId", roomId);
         return;
       }
-      match.submitAction({
-        version: ACTION_PROTOCOL_VERSION,
-        actionId,
-        type: prompt.type,
-        playerId,
-        turnId: prompt.turnId,
-        value,
-      });
+      void submitActionInternal({
+        roomId,
+        authenticatedPlayerId: playerId,
+        allowDisconnected: true,
+        action: {
+          version: ACTION_PROTOCOL_VERSION,
+          actionId,
+          type: prompt.type,
+          playerId,
+          turnId: prompt.turnId,
+          value,
+        },
+      }).catch(error => reportCallbackError(error, "fallbackAction", roomId));
     }, delay);
     fallbackTimers.set(key, handle);
   }
@@ -166,7 +187,7 @@ export function createRoomCoordinator({
     return player;
   }
 
-  function createRoom({ authenticatedPlayerId, displayName }) {
+  async function createRoom({ authenticatedPlayerId, displayName }) {
     if (typeof authenticatedPlayerId !== "string" || !authenticatedPlayerId.trim()) {
       throw new TypeError("Authenticated player ID is required.");
     }
@@ -190,13 +211,14 @@ export function createRoomCoordinator({
       hostDisplayName: displayName,
       now: clock(),
     });
+    await persistRoom(room);
     rooms.set(roomId, room);
     roomIdsByCode.set(code, roomId);
     emitRoom(room);
     return clone(room);
   }
 
-  function joinRoom({ code, authenticatedPlayerId, displayName }) {
+  async function joinRoom({ code, authenticatedPlayerId, displayName }) {
     const roomId = roomIdsByCode.get(typeof code === "string" ? code.trim().toUpperCase() : "");
     if (!roomId) throw new Error("Room code was not found.");
     const room = requireRoom(roomId);
@@ -205,24 +227,26 @@ export function createRoomCoordinator({
       displayName,
       now: clock(),
     });
+    if (next.stateVersion !== room.stateVersion) await persistRoom(next);
     rooms.set(roomId, next);
     emitRoom(next);
     return clone(next);
   }
 
-  function setReady({ roomId, authenticatedPlayerId, ready }) {
+  async function setReady({ roomId, authenticatedPlayerId, ready }) {
     const room = requireRoom(roomId);
     const next = setPlayerReadyState(room, {
       playerId: authenticatedPlayerId,
       ready,
       now: clock(),
     });
+    await persistRoom(next);
     rooms.set(roomId, next);
     emitRoom(next);
     return clone(next);
   }
 
-  function startRoom({ roomId, authenticatedPlayerId }) {
+  async function startRoom({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
     const next = startRoomState(room, {
       playerId: authenticatedPlayerId,
@@ -231,24 +255,52 @@ export function createRoomCoordinator({
     const playerIdsBySeat = [null, null, null, null];
     for (const player of next.players) playerIdsBySeat[player.seat] = player.playerId;
 
-    const match = createAuthoritativeMatch({
+    let matchId = null;
+    let expectedSequence = 0;
+    let match;
+    match = createAuthoritativeMatch({
       roomId,
       playerIdsBySeat,
       seed: generateSeed(),
-      onPrompt: prompt => {
-        const currentRoom = rooms.get(roomId);
+      onPrompt: async prompt => {
+        if (persistence && matchId) {
+          const saved = await persistence.setMatchPendingPrompt(matchId, prompt);
+          if (saved !== true) throw new Error("Could not durably save the pending match prompt.");
+        }
+        const currentRoom = rooms.get(roomId) ?? next;
         const currentPlayer = currentRoom?.players.find(player => player.playerId === prompt.playerId);
         if (currentPlayer && !currentPlayer.connected) {
           scheduleFallback(roomId, prompt.playerId, currentPlayer.reconnectExpiresAt);
           return;
         }
-        try { onPrompt(roomId, prompt); } catch (error) {
-          reportCallbackError(error, "onPrompt", roomId);
-        }
+        await onPrompt(roomId, prompt);
       },
       onEvent: event => onEvent(roomId, event),
-      onSnapshot: (snapshot, event, serverSnapshot) =>
-        onSnapshot(roomId, snapshot, event, serverSnapshot),
+      onSnapshot: async (snapshot, event, serverSnapshot) => {
+        if (persistence && matchId) {
+          const pending = pendingActions.get(roomId) ?? null;
+          const checkpoint = await persistence.commitMatchCheckpoint({
+            matchId,
+            expectedSequence,
+            event,
+            engineSnapshot: serverSnapshot,
+            pendingPrompt: match.getPendingPrompt(),
+            action: pending?.action ?? null,
+            actionOutcome: pending ? { accepted: true, source: pending.source } : null,
+          });
+          if (!checkpoint || checkpoint.ok !== true || !Number.isSafeInteger(checkpoint.sequence)) {
+            throw new Error(checkpoint?.code === "SEQUENCE_CONFLICT"
+              ? "Durable match sequence conflict; match stopped safely."
+              : "Durable match checkpoint was rejected.");
+          }
+          expectedSequence = checkpoint.sequence;
+          if (pending && pendingActions.get(roomId) === pending) {
+            pendingActions.delete(roomId);
+            pending.resolve(checkpoint);
+          }
+        }
+        await onSnapshot(roomId, snapshot, event, serverSnapshot);
+      },
       onCallbackError: (error, callbackName) => reportCallbackError(error, callbackName, roomId),
       onNarration: line => {
         try { onNarration(roomId, line); } catch (error) {
@@ -257,17 +309,38 @@ export function createRoomCoordinator({
       },
     });
 
+    if (persistence) {
+      matchId = await persistence.startMatchRecord(next, ENGINE_STATE_VERSION);
+      if (typeof matchId !== "string" || !matchId.trim()) {
+        throw new Error("Supabase did not return a match ID.");
+      }
+    }
     rooms.set(roomId, next);
     matches.set(roomId, match);
     emitRoom(next);
 
+    if (persistence) {
+      const initial = await persistence.commitMatchCheckpoint({
+        matchId,
+        expectedSequence: 0,
+        event: { type: "matchStarted", data: { roomId } },
+        engineSnapshot: match.getSnapshot(),
+        pendingPrompt: null,
+      });
+      if (!initial || initial.ok !== true || initial.sequence !== 1) {
+        throw new Error("Could not durably initialize the match checkpoint.");
+      }
+      expectedSequence = initial.sequence;
+    }
+
     const completion = match.start();
     completion.then(
-      standings => {
+      async standings => {
         const current = rooms.get(roomId);
         cancelRoomFallbacks(roomId);
         if (current?.status === "playing") {
           const finished = finishRoom(current, { now: clock() });
+          if (persistence) await persistence.finishMatchRecord({ matchId, room: finished, standings });
           rooms.set(roomId, finished);
           emitRoom(finished);
         }
@@ -277,6 +350,11 @@ export function createRoomCoordinator({
       },
       error => {
         cancelRoomFallbacks(roomId);
+        const pending = pendingActions.get(roomId);
+        if (pending) {
+          pendingActions.delete(roomId);
+          pending.reject(error);
+        }
         try { onMatchError(roomId, error); } catch (callbackError) {
           reportCallbackError(callbackError, "onMatchError", roomId);
         }
@@ -286,22 +364,46 @@ export function createRoomCoordinator({
     return { room: clone(next), matchStatus: match.getStatus() };
   }
 
-  function submitAction({ roomId, authenticatedPlayerId, action }) {
+  function submitActionInternal({ roomId, authenticatedPlayerId, action, allowDisconnected = false }) {
     const room = requireRoom(roomId);
     if (room.status !== "playing") {
       return { ok: false, code: "MATCH_NOT_RUNNING", message: "Room is not in an active match." };
     }
-    requireMember(room, authenticatedPlayerId, { connected: true });
+    requireMember(room, authenticatedPlayerId, { connected: !allowDisconnected });
     const match = matches.get(roomId);
     if (!match) return { ok: false, code: "MATCH_NOT_FOUND", message: "Active match was not found." };
     if (!action || typeof action !== "object" || Array.isArray(action)) {
       return { ok: false, code: "INVALID_ACTION", message: "Action must be an object." };
     }
     // The authenticated socket identity always wins over client-supplied playerId.
-    return match.submitAction({ ...action, playerId: authenticatedPlayerId });
+    const trustedAction = { ...action, playerId: authenticatedPlayerId };
+    if (!persistence) return match.submitAction(trustedAction);
+    if (pendingActions.has(roomId)) {
+      return { ok: false, code: "ACTION_COMMIT_PENDING", message: "The previous action is still being committed." };
+    }
+    let resolveCommit;
+    let rejectCommit;
+    const committed = new Promise((resolve, reject) => { resolveCommit = resolve; rejectCommit = reject; });
+    const pending = {
+      action: trustedAction,
+      source: allowDisconnected ? "automatic" : "player",
+      resolve: resolveCommit,
+      reject: rejectCommit,
+    };
+    pendingActions.set(roomId, pending);
+    const result = match.submitAction(trustedAction);
+    if (!result.ok || result.duplicate) {
+      pendingActions.delete(roomId);
+      return result;
+    }
+    return committed.then(() => result);
   }
 
-  function disconnect({ roomId, authenticatedPlayerId, reconnectWindowMs }) {
+  function submitAction(args) {
+    return submitActionInternal(args);
+  }
+
+  async function disconnect({ roomId, authenticatedPlayerId, reconnectWindowMs }) {
     const room = requireRoom(roomId);
     requireMember(room, authenticatedPlayerId);
     const next = disconnectPlayerState(room, {
@@ -309,6 +411,7 @@ export function createRoomCoordinator({
       now: clock(),
       ...(reconnectWindowMs === undefined ? {} : { reconnectWindowMs }),
     });
+    await persistRoom(next);
     rooms.set(roomId, next);
     emitRoom(next);
     const disconnectedPlayer = next.players.find(player => player.playerId === authenticatedPlayerId);
@@ -319,7 +422,7 @@ export function createRoomCoordinator({
     return clone(next);
   }
 
-  function reconnect({ roomId, authenticatedPlayerId }) {
+  async function reconnect({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
     cancelFallback(roomId, authenticatedPlayerId);
     const next = reconnectPlayerState(room, {
@@ -327,12 +430,13 @@ export function createRoomCoordinator({
       authorizedPlayerId: authenticatedPlayerId,
       now: clock(),
     });
+    await persistRoom(next);
     rooms.set(roomId, next);
     emitRoom(next);
     return getMatchView({ roomId, authenticatedPlayerId });
   }
 
-  function leave({ roomId, authenticatedPlayerId }) {
+  async function leave({ roomId, authenticatedPlayerId }) {
     const room = requireRoom(roomId);
     requireMember(room, authenticatedPlayerId);
     if (room.status === "waiting") {
@@ -340,6 +444,7 @@ export function createRoomCoordinator({
         playerId: authenticatedPlayerId,
         now: clock(),
       });
+      await persistRoom(next);
       rooms.set(roomId, next);
       if (next.status === "closed") roomIdsByCode.delete(room.code);
       emitRoom(next);
@@ -381,6 +486,8 @@ export function createRoomCoordinator({
     cancelRoomFallbacks(roomId);
     const match = matches.get(roomId);
     if (match) match.close(reason);
+    const pending = pendingActions.get(roomId);
+    if (pending) { pendingActions.delete(roomId); pending.reject(new Error(reason || "Match closed.")); }
   }
 
   return Object.freeze({
