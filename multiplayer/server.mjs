@@ -70,6 +70,9 @@ export async function createMagicalAthleteServer({
   });
 
   const recovery = await gateway.coordinator.recoverMatches();
+  if (recovery.skipped > 0) {
+    throw new Error("An active match is leased by another host. Multi-host room routing is not enabled.");
+  }
 
   let closing = false;
   return Object.freeze({
