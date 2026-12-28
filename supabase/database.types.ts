@@ -41,7 +41,18 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      player_leaderboard: {
+        Row: {
+          average_rank: number | null
+          display_name: string | null
+          leaderboard_rank: number | null
+          matches_played: number | null
+          total_points: number | null
+          wins: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       abort_unrecoverable_match: {
@@ -81,17 +92,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           average_rank: number
-          matches_played: number
-          total_points: number
-          wins: number
-        }[]
-      }
-      get_player_leaderboard: {
-        Args: { p_limit?: number }
-        Returns: {
-          average_rank: number
-          display_name: string
-          leaderboard_rank: number
           matches_played: number
           total_points: number
           wins: number
