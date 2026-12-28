@@ -52,10 +52,26 @@ test("commits checkpoint through server-only RPC with action receipt", async () 
   assert.deepEqual(result, { ok: true, sequence: 7 });
   assert.equal(calls[0].url, "https://example.supabase.co/rest/v1/rpc/commit_match_checkpoint");
   assert.equal(calls[0].init.headers.apikey, "server-only-test-secret");
+  assert.equal(calls[0].init.headers.authorization, "Bearer server-only-test-secret");
   const body = JSON.parse(calls[0].init.body);
   assert.equal(body.p_expected_sequence, 6);
   assert.equal(body.p_action_id, action.actionId);
   assert.equal(body.p_request_hash, hashPlayerAction(action));
+});
+
+test("sends modern secret keys only as API keys, not as bearer JWTs", async () => {
+  let headers;
+  const persistence = createSupabasePersistence({
+    projectUrl: "https://example.supabase.co",
+    serviceRoleKey: "sb_secret_test-key",
+    fetchImpl: async (_url, init) => {
+      headers = init.headers;
+      return response(200, true);
+    },
+  });
+  await persistence.setMatchPendingPrompt("match-id", null);
+  assert.equal(headers.apikey, "sb_secret_test-key");
+  assert.equal("authorization" in headers, false);
 });
 
 test("maps room membership into the private persistence RPC", async () => {
