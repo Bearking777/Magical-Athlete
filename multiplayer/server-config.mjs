@@ -56,8 +56,24 @@ export function readServerConfig(env = process.env) {
     throw new Error("MAGICAL_ATHLETE_AUTH_MODULE must point to a trusted server-side auth adapter.");
   }
 
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim() : "";
+  const supabaseSecretKey = typeof env.SUPABASE_SECRET_KEY === "string" && env.SUPABASE_SECRET_KEY.trim()
+    ? env.SUPABASE_SECRET_KEY.trim()
+    : (typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "");
+  if (Boolean(supabaseUrl) !== Boolean(supabaseSecretKey)) {
+    throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) must be configured together.");
+  }
+  if (supabaseUrl) {
+    let parsed;
+    try { parsed = new URL(supabaseUrl); } catch { throw new Error("SUPABASE_URL must be a valid HTTPS URL."); }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error("SUPABASE_URL must be an HTTPS project URL without credentials, query, or fragment.");
+    }
+  }
+
   return Object.freeze({
     nodeEnv,
+    persistenceEnabled: Boolean(supabaseUrl && supabaseSecretKey),
     port: positiveInteger(env.PORT, DEFAULT_PORT, "PORT"),
     authModule,
     allowedOrigins: parseOrigins(env.MAGICAL_ATHLETE_ALLOWED_ORIGINS, nodeEnv),
