@@ -16,6 +16,7 @@ const join = (room, id, now = 110) => joinRoom(room, {
 test("creates a private waiting room with the host in seat zero", () => {
   const room = create();
   assert.equal(room.status, "waiting");
+  assert.equal(room.stateVersion, 1);
   assert.equal(room.players[0].seat, 0);
   assert.equal(room.players[0].ready, false);
 });
@@ -34,6 +35,7 @@ test("makes an identical join retry idempotent", () => {
   const retry = joinRoom(room, { playerId: "p2", displayName: "P2", now: 200 });
   assert.equal(retry.players.length, 2);
   assert.equal(retry.updatedAt, room.updatedAt);
+  assert.equal(retry.stateVersion, room.stateVersion, "an idempotent retry must not advance the version");
 });
 
 test("requires at least two connected ready players before starting", () => {
@@ -46,6 +48,7 @@ test("requires at least two connected ready players before starting", () => {
   const started = startRoom(room, { playerId: "p1", now: 140 });
   assert.equal(started.status, "playing");
   assert.equal(started.startedAt, 140);
+  assert.equal(started.stateVersion, room.stateVersion + 1);
 });
 
 test("only the host can start a ready room", () => {
@@ -100,6 +103,16 @@ test("rejects lobby changes after the match starts", () => {
   room = startRoom(room, { playerId: "p1", now: 140 });
   assert.throws(() => join(room, "p3"), /not accepting/);
   assert.throws(() => setPlayerReady(room, { playerId: "p1", ready: false, now: 150 }), /not accepting/);
+});
+
+test("increments room state version exactly once for each real transition", () => {
+  let room = create();
+  const initial = room.stateVersion;
+  room = join(room, "p2");
+  assert.equal(room.stateVersion, initial + 1);
+  const joinedVersion = room.stateVersion;
+  room = setPlayerReady(room, { playerId: "p1", ready: true, now: 120 });
+  assert.equal(room.stateVersion, joinedVersion + 1);
 });
 
 test("rejects malformed room codes and timestamps", () => {
