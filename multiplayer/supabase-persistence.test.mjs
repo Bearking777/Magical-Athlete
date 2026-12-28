@@ -150,7 +150,7 @@ test("creates a match atomically with its playing room state", async () => {
   const matchId = await persistence.startMatchRecord(room, 1);
   assert.equal(matchId, "bfaef0b4-3e8b-4dd9-8f4c-9bda8b24e47a");
   assert.match(request.url, /start_match_record_atomic$/);
-  assert.equal(request.body.p_status, "playing");
+  assert.equal(request.body.p_status, undefined);
   assert.equal(request.body.p_state_version, 2);
   assert.equal(request.body.p_engine_state_version, 1);
 });
