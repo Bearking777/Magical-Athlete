@@ -75,6 +75,7 @@ export async function createMagicalAthleteServer({
     server,
     gateway,
     config,
+    recovery,
     listen() {
       if (server.listening) return Promise.resolve(server.address());
       return new Promise((resolve, reject) => {
