@@ -111,22 +111,29 @@ export class Engine{
 
  async runRace(){
   const startPlayer=this.raceIndex%4;
-  let turn=startPlayer, guard=0;
-  this.execution={phase:"race-ready",raceIndex:this.raceIndex,nextSeat:startPlayer,turnNumber:0,activeRacerId:null};
-  await this.ev("raceReady",{raceIndex:this.raceIndex,nextSeat:startPlayer});
+  const canResume = this.execution.raceIndex===this.raceIndex &&
+    ["race-ready","between-turns"].includes(this.execution.phase) &&
+    Number.isInteger(this.execution.nextSeat);
+  let turn=canResume?this.execution.nextSeat:startPlayer;
+  let guard=canResume?this.execution.turnNumber:0;
+  if(!canResume){
+   this.execution={phase:"race-ready",raceIndex:this.raceIndex,nextSeat:startPlayer,turnNumber:0,activeRacerId:null};
+   await this.ev("raceReady",{raceIndex:this.raceIndex,nextSeat:startPlayer});
+  }
   while(!this.raceOver){
    if(++guard>400){this.say("The officials call the race — too many laps!");break;}
    const seat=turn%4;
    const r=this.racers[seat]; turn++;
    if(r.finished||r.eliminated) {
-    this.execution={...this.execution,phase:"between-turns",nextSeat:turn%4,turnNumber:this.execution.turnNumber+1,activeRacerId:null};
+    this.execution={...this.execution,phase:"between-turns",nextSeat:turn%4,turnNumber:guard,activeRacerId:null};
+    await this.ev("turnComplete",{raceIndex:this.raceIndex,completedSeat:seat,nextSeat:turn%4,turnNumber:guard,skipped:true});
     continue;
    }
    if(this.active().length<=1)break;
    this.execution={...this.execution,phase:"turn-running",nextSeat:seat,activeRacerId:r.id};
    await this.takeTurn(r);
-   this.execution={...this.execution,phase:"between-turns",nextSeat:turn%4,turnNumber:this.execution.turnNumber+1,activeRacerId:null};
-   await this.ev("turnComplete",{raceIndex:this.raceIndex,completedSeat:seat,nextSeat:turn%4,turnNumber:this.execution.turnNumber});
+   this.execution={...this.execution,phase:"between-turns",nextSeat:turn%4,turnNumber:guard,activeRacerId:null};
+   await this.ev("turnComplete",{raceIndex:this.raceIndex,completedSeat:seat,nextSeat:turn%4,turnNumber:guard});
   }
   this.execution={...this.execution,phase:"race-finishing",activeRacerId:null};
   // edge case: eliminations left one racer standing
