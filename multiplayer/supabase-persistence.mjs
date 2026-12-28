@@ -7,6 +7,7 @@ const RPC = Object.freeze({
   checkpoint: "commit_match_checkpoint",
   startMatch: "start_match_record_atomic",
   finishMatch: "finish_match_record_atomic",
+  recoverable: "load_recoverable_matches",
 });
 
 function required(value, name) {
@@ -163,6 +164,10 @@ export function createSupabasePersistence({
       });
     },
 
+    loadRecoverableMatches() {
+      return rpc(RPC.recoverable, {});
+    },
+
     commitMatchCheckpoint({
       matchId,
       expectedSequence,
@@ -194,6 +199,7 @@ export function createSupabasePersistence({
         p_action_user_id: receipt?.playerId ?? null,
         p_request_hash: receipt ? hashPlayerAction(receipt) : null,
         p_action_outcome: receipt ? (actionOutcome ?? { accepted: true }) : null,
+        p_action_payload: receipt,
       });
     },
   });
