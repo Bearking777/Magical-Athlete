@@ -1,0 +1,49 @@
+name: Multiplayer foundation tests
+
+on:
+  push:
+    branches:
+      - main
+      - feature/multiplayer-foundation
+      - work/production-host-bootstrap
+  pull_request:
+    branches:
+      - main
+      - feature/multiplayer-foundation
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install multiplayer server dependency
+        run: npm install --prefix multiplayer --ignore-scripts --no-audit --no-fund
+      - name: Run multiplayer foundation tests
+        run: npm test --prefix multiplayer
+      - name: Build production multiplayer container
+        run: docker build --tag magical-athlete-multiplayer:test .
+      - name: Smoke-test production container health endpoint
+        shell: bash
+        run: |
+          docker run --detach --name magical-athlete-multiplayer-smoke \
+            -p 3000:3000 \
+            -e NODE_ENV=development \
+            -e MAGICAL_ATHLETE_ALLOWED_ORIGINS=https://game.example \
+            magical-athlete-multiplayer:test
+          trap 'docker rm --force magical-athlete-multiplayer-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:3000/healthz; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs magical-athlete-multiplayer-smoke
+          exit 1
