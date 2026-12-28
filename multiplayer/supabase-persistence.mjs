@@ -48,14 +48,17 @@ export function createSupabasePersistence({
   if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function.");
 
   async function rpc(name, args) {
+    const headers = {
+      apikey: key,
+      "content-type": "application/json",
+      accept: "application/json",
+    };
+    // Modern sb_secret keys are opaque API keys, not JWTs. Legacy
+    // service_role keys are JWTs and also need the Authorization header.
+    if (!key.startsWith("sb_secret_")) headers.authorization = "Bearer " + key;
     const response = await fetchImpl(base + "/rest/v1/rpc/" + name, {
       method: "POST",
-      headers: {
-        apikey: key,
-        authorization: "Bearer " + key,
-        "content-type": "application/json",
-        accept: "application/json",
-      },
+      headers,
       body: JSON.stringify(args),
       redirect: "error",
       cache: "no-store",
