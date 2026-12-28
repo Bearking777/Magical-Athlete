@@ -372,3 +372,88 @@ test("aborts recovery records with no engine snapshot instead of creating a fres
   assert.deepEqual(result, { loaded: 0, aborted: 1, skipped: 0 });
   assert.equal(reason, "missing-engine-snapshot");
 });
+
+
+test("skips a match owned by another live host instead of creating a duplicate runner", async () => {
+  let aborted = 0;
+  const persistence = {
+    persistRoomState: async () => ({ ok: true }),
+    startMatchRecord: async () => "new-match",
+    setMatchPendingPrompt: async () => true,
+    commitMatchCheckpoint: async () => ({ ok: true, sequence: 2 }),
+    finishMatchRecord: async () => ({ ok: true }),
+    acquireMatchLease: async () => ({ ok: false, code: "LEASE_HELD" }),
+    renewMatchLease: async () => true,
+    releaseMatchLease: async () => true,
+    loadRecoverableMatches: async () => [{
+      matchId: "owned-match", status: "running", pendingPrompt: null,
+      historyComplete: true, actionHistory: { version: 1, actions: [], nextPromptNumber: 1 },
+      engineSnapshot: {}, sequence: 1,
+    }],
+    abortMatchRecovery: async () => { aborted++; return { ok: true }; },
+  };
+  const coordinator = makeCoordinator({ persistence });
+  const result = await coordinator.recoverMatches();
+  assert.deepEqual(result, { loaded: 0, aborted: 0, skipped: 1 });
+  assert.equal(aborted, 0);
+});
+
+test("acquires a fencing generation, renews it, and releases it on shutdown", async () => {
+  const source = createAuthoritativeMatch({
+    roomId: "lease-room",
+    playerIdsBySeat: ["user-a", "user-b", null, null],
+    seed: "lease-seed",
+  });
+  const room = {
+    roomId: "lease-room", code: "K7M4Q9", status: "playing", stateVersion: 2,
+    hostPlayerId: "user-a", createdAt: 1, updatedAt: 2, startedAt: 2,
+    players: [
+      { playerId: "user-a", displayName: "A", seat: 0, ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null },
+      { playerId: "user-b", displayName: "B", seat: 1, ready: true, connected: true, disconnectedAt: null, reconnectExpiresAt: null },
+    ],
+  };
+  const calls = [];
+  const scheduled = [];
+  const persistence = {
+    persistRoomState: async () => ({ ok: true }),
+    startMatchRecord: async () => "new-match",
+    setMatchPendingPrompt: async (...args) => { calls.push(["prompt", ...args]); return true; },
+    commitMatchCheckpoint: async args => {
+      calls.push(["checkpoint", args.leaseOwner, args.leaseGeneration]);
+      return { ok: true, sequence: args.expectedSequence + 1 };
+    },
+    finishMatchRecord: async args => { calls.push(["finish", args.leaseOwner, args.leaseGeneration]); return { ok: true }; },
+    acquireMatchLease: async (...args) => { calls.push(["acquire", ...args]); return { ok: true, leaseGeneration: 9 }; },
+    renewMatchLease: async (...args) => { calls.push(["renew", ...args]); return true; },
+    releaseMatchLease: async (...args) => { calls.push(["release", ...args]); return true; },
+    loadRecoverableMatches: async () => [{
+      room, matchId: "lease-match", status: "running", pendingPrompt: null,
+      historyComplete: true, actionHistory: source.getActionHistory(),
+      engineSnapshot: source.getSnapshot(), sequence: 1,
+    }],
+    abortMatchRecovery: async (...args) => { calls.push(["abort", ...args]); return { ok: true }; },
+  };
+  const coordinator = makeCoordinator({
+    persistence,
+    generateLeaseOwner: () => "host-process-1",
+    schedule: (callback, delay) => {
+      const timer = { callback, delay, cancelled: false };
+      scheduled.push(timer);
+      return timer;
+    },
+    cancelSchedule: timer => { timer.cancelled = true; },
+    onPrompt: () => {},
+  });
+  const recovered = await coordinator.recoverMatches();
+  assert.deepEqual(recovered, { loaded: 1, aborted: 0, skipped: 0 });
+  assert.deepEqual(calls.find(call => call[0] === "acquire"), ["acquire", "lease-match", "host-process-1", 30]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(calls.some(call => call[0] === "prompt" && call[2] === "host-process-1" && call[3] === 9));
+  assert.ok(scheduled.some(timer => timer.delay === 10000 && !timer.cancelled));
+  const renewal = scheduled.find(timer => timer.delay === 10000 && !timer.cancelled);
+  await renewal.callback();
+  assert.ok(calls.some(call => call[0] === "renew" && call[1] === "lease-match" && call[2] === "host-process-1" && call[3] === 9));
+  await coordinator.stopLeaseRenewals();
+  assert.ok(calls.some(call => call[0] === "release" && call[1] === "lease-match" && call[2] === "host-process-1" && call[3] === 9));
+  assert.equal(calls.some(call => call[0] === "abort"), false);
+});
