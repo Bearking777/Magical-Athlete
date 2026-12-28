@@ -4,7 +4,7 @@ import { createSupabasePersistence, hashPlayerAction } from "./supabase-persiste
 
 const action = {
   version: 1,
-  actionId: "c5f84a3c-12f2-4e10-91f8-9c0d6f31b7af",
+  actionId: "action-001",
   type: "draft.pick",
   playerId: "8c61c7f0-7a58-4a9d-a2c4-cd50cbe2f1a0",
   turnId: "prompt-1",
