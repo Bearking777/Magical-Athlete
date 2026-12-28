@@ -25,3 +25,5 @@ jobs:
         run: npm install --prefix multiplayer --ignore-scripts --no-audit --no-fund
       - name: Run multiplayer foundation tests
         run: npm test --prefix multiplayer
+      - name: Build production multiplayer container
+        run: docker build --tag magical-athlete-multiplayer:test .
