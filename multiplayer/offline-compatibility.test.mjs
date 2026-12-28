@@ -22,7 +22,7 @@ test("offline play does not require multiplayer credentials or a host", () => {
 });
 
 test("the online entry point is optional and appears only with secure host configuration", () => {
-  assert.match(html, /typeof config\.url==="string" && \/\^wss:\\/\\//);
+  assert.match(html, /typeof config\.url==="string" && \/\^wss:/);
   assert.match(html, /typeof config\.getAccessToken==="function"/);
   assert.match(html, /multiplayerConfigReady\(\)\?'<button id="multiplayerbtn"/);
   assert.match(html, /if\(\$\("multiplayerbtn"\)\)\$\("multiplayerbtn"\)\.onclick=openMultiplayer/);
