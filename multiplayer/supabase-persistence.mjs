@@ -195,7 +195,7 @@ export function createSupabasePersistence({
         p_room_state: room,
         p_state_version: room.stateVersion,
         p_standings: standings,
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
@@ -214,7 +214,7 @@ export function createSupabasePersistence({
       return rpc(RPC.prompt, {
         p_match_id: required(matchId, "matchId"),
         p_pending_prompt: prompt ?? null,
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
@@ -227,7 +227,7 @@ export function createSupabasePersistence({
       return rpc(RPC.abortRecovery, {
         p_match_id: required(matchId, "matchId"),
         p_reason: required(reason, "reason").slice(0, 160),
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
@@ -235,7 +235,7 @@ export function createSupabasePersistence({
     acquireMatchLease(matchId, leaseOwner, ttlSeconds = 30) {
       return rpc(RPC.acquireLease, {
         p_match_id: required(matchId, "matchId"),
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
         p_ttl_seconds: leaseTtl(ttlSeconds),
       });
     },
@@ -243,16 +243,16 @@ export function createSupabasePersistence({
     renewMatchLease(matchId, leaseOwner, leaseGeneration, ttlSeconds = 30) {
       return rpc(RPC.renewLease, {
         p_match_id: required(matchId, "matchId"),
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
-        p_ttl_seconds: positiveInteger(ttlSeconds, "ttlSeconds"),
+        p_ttl_seconds: leaseTtl(ttlSeconds),
       });
     },
 
     releaseMatchLease(matchId, leaseOwner, leaseGeneration) {
       return rpc(RPC.releaseLease, {
         p_match_id: required(matchId, "matchId"),
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
@@ -291,7 +291,7 @@ export function createSupabasePersistence({
         p_request_hash: receipt ? hashPlayerAction(receipt) : null,
         p_action_outcome: receipt ? (actionOutcome ?? { accepted: true }) : null,
         p_action_payload: receipt,
-        p_lease_owner: required(leaseOwner, "leaseOwner"),
+        p_lease_owner: leaseOwnerValue(leaseOwner),
         p_lease_generation: positiveInteger(leaseGeneration, "leaseGeneration"),
       });
     },
