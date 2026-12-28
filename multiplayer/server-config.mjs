@@ -63,6 +63,15 @@ export function readServerConfig(env = process.env) {
   if (Boolean(supabaseUrl) !== Boolean(supabaseSecretKey)) {
     throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) must be configured together.");
   }
+  const supabasePublishableKey = typeof env.SUPABASE_PUBLISHABLE_KEY === "string"
+    ? env.SUPABASE_PUBLISHABLE_KEY.trim()
+    : "";
+  if (supabaseUrl && (!supabasePublishableKey || supabasePublishableKey.startsWith("sb_secret_"))) {
+    throw new Error("SUPABASE_PUBLISHABLE_KEY is required when Supabase persistence is enabled.");
+  }
+  if (nodeEnv === "production" && !supabaseUrl) {
+    throw new Error("Production mode requires durable Supabase persistence and a singleton host lease.");
+  }
   if (supabaseUrl) {
     let parsed;
     try { parsed = new URL(supabaseUrl); } catch { throw new Error("SUPABASE_URL must be a valid HTTPS URL."); }
