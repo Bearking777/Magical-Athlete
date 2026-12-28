@@ -110,7 +110,7 @@ async function main() {
     address,
     websocketPath: app.config.webSocketPath,
     allowedOrigins: app.config.allowedOrigins,
-    persistence: app.config.persistenceEnabled ? "supabase-checkpointed-single-process" : "in-memory-single-process",
+    persistence: app.config.persistenceEnabled ? "supabase-checkpointed-single-process-fenced" : "in-memory-single-process",
     recovery: app.recovery,
   }) + "\n");
 
