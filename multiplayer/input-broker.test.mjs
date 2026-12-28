@@ -126,3 +126,16 @@ test("rejects submissions when no prompt is pending and malformed choice sets", 
     allowedChoices: [{}],
   }), /primitive legal choice/);
 });
+
+test("rejects a pending engine input when asynchronous prompt persistence fails", async () => {
+  const broker = createInputBroker({
+    onPrompt: async () => { throw new Error("prompt storage unavailable"); },
+  });
+  const pending = broker.waitForAction({
+    type: PLAYER_ACTION_TYPES.DRAFT_PICK,
+    playerId: "p1",
+    allowedChoices: ["hare"],
+  });
+  await assert.rejects(pending, /prompt storage unavailable/);
+  assert.equal(broker.getPendingPrompt(), null);
+});
