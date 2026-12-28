@@ -7,7 +7,8 @@ const RPC = Object.freeze({
   checkpoint: "commit_match_checkpoint",
   startMatch: "start_match_record_atomic",
   finishMatch: "finish_match_record_atomic",
-  recoverable: "load_recoverable_matches",\n  abortRecovery: "abort_unrecoverable_match",
+  recoverable: "load_recoverable_matches",
+  abortRecovery: "abort_unrecoverable_match",\n  abortRecovery: "abort_unrecoverable_match",
 });
 
 function required(value, name) {
@@ -166,6 +167,13 @@ export function createSupabasePersistence({
 
     loadRecoverableMatches() {
       return rpc(RPC.recoverable, {});
+    },
+
+    abortMatchRecovery(matchId, reason) {
+      return rpc(RPC.abortRecovery, {
+        p_match_id: required(matchId, "matchId"),
+        p_reason: required(reason, "reason").slice(0, 160),
+      });
     },
 
     commitMatchCheckpoint({
