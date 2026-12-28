@@ -40,6 +40,13 @@ class FakeWebSocketServer extends EventEmitter {
 }
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
+async function waitFor(predicate, message = "Timed out waiting for gateway state.") {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if (predicate()) return;
+    await tick();
+  }
+  throw new Error(message);
+}
 
 function makeGateway({ persistence = null } = {}) {
   let roomCode = 0;
@@ -118,8 +125,10 @@ test("creates a private room and starts an authenticated two-player match", asyn
   guest.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
   await tick();
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_START, {});
-  await tick();
-  await tick();
+  await waitFor(() => host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT) &&
+    guest.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT) &&
+    (host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT) || guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)),
+  "The first persisted match snapshot and prompt should be published.");
 
   assert.ok(host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
   assert.ok(guest.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
@@ -147,7 +156,7 @@ test("creates a private room and starts an authenticated two-player match", asyn
   assert.equal(inactiveSocket.latest(SERVER_MESSAGE_TYPES.ERROR).payload.code, "NOT_ACTIVE_PLAYER");
 
   activeSocket.receive(CLIENT_MESSAGE_TYPES.MATCH_ACTION, { action }, "valid");
-  await tick();
+  await waitFor(() => activeSocket.latest(SERVER_MESSAGE_TYPES.PONG), "Action acknowledgement was not sent.");
   assert.equal(activeSocket.latest(SERVER_MESSAGE_TYPES.PONG).payload.accepted, true);
   assert.ok(inactiveSocket.messages(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT).length > 1,
     "all room members should receive subsequent authoritative snapshots");
@@ -259,8 +268,8 @@ test("persists room and match lifecycle before publication and delays action ack
   guest.receive(CLIENT_MESSAGE_TYPES.ROOM_READY, { ready: true });
   await tick();
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_START, {}, "start");
-  await tick();
-  await tick();
+  await waitFor(() => host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT) ||
+    guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT), "No durable prompt was published.");
 
   const prompt = host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt ??
     guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt;
@@ -288,8 +297,7 @@ test("persists room and match lifecycle before publication and delays action ack
   "the gateway must not acknowledge before the database checkpoint resolves");
 
   releaseActionCheckpoint();
-  await tick();
-  await tick();
+  await waitFor(() => activeSocket.latest(SERVER_MESSAGE_TYPES.PONG), "Durable action acknowledgement was not sent.");
   assert.equal(persistedActions.length, 1);
   assert.equal(persistedActions[0].playerId, prompt.playerId);
   assert.equal(activeSocket.latest(SERVER_MESSAGE_TYPES.PONG).payload.accepted, true);
