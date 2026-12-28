@@ -48,7 +48,7 @@ async function waitFor(predicate, message = "Timed out waiting for gateway state
   throw new Error(message);
 }
 
-function makeGateway({ persistence = null } = {}) {
+function makeGateway({ persistence = null, onGatewayError = () => {} } = {}) {
   let roomCode = 0;
   let roomId = 0;
   return createWebSocketGateway({
@@ -66,6 +66,7 @@ function makeGateway({ persistence = null } = {}) {
       generateSeed: () => "gateway-test-seed",
       persistence,
     },
+    onGatewayError,
   });
 }
 
@@ -105,7 +106,10 @@ test("requires authentication before accepting room commands", async () => {
 });
 
 test("creates a private room and starts an authenticated two-player match", async () => {
-  const gateway = makeGateway();
+  const gatewayErrors = [];
+  const gateway = makeGateway({ onGatewayError: detail => gatewayErrors.push({
+    operation: detail.operation, message: detail.error?.message,
+  }) });
   const host = gateway.webSocketServer.connect();
   const guest = gateway.webSocketServer.connect();
   authenticate(host, "alice");
@@ -128,7 +132,9 @@ test("creates a private room and starts an authenticated two-player match", asyn
   await waitFor(() => host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT) &&
     guest.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT) &&
     (host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT) || guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)),
-  "The first persisted match snapshot and prompt should be published.");
+  "The first persisted match snapshot and prompt should be published: " + JSON.stringify({
+    host: host.sent, guest: guest.sent, gatewayErrors,
+  }));
 
   assert.ok(host.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
   assert.ok(guest.latest(SERVER_MESSAGE_TYPES.MATCH_SNAPSHOT));
@@ -252,7 +258,10 @@ test("persists room and match lifecycle before publication and delays action ack
     },
     async finishMatchRecord() { return { ok: true }; },
   };
-  const gateway = makeGateway({ persistence });
+  const gatewayErrors = [];
+  const gateway = makeGateway({ persistence, onGatewayError: detail => gatewayErrors.push({
+    operation: detail.operation, message: detail.error?.message,
+  }) });
   const host = gateway.webSocketServer.connect();
   const guest = gateway.webSocketServer.connect();
   authenticate(host, "alice");
@@ -269,7 +278,9 @@ test("persists room and match lifecycle before publication and delays action ack
   await tick();
   host.receive(CLIENT_MESSAGE_TYPES.ROOM_START, {}, "start");
   await waitFor(() => host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT) ||
-    guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT), "No durable prompt was published.");
+    guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT), "No durable prompt was published: " + JSON.stringify({
+      host: host.sent, guest: guest.sent, gatewayErrors, persistedRooms, persistedPrompts,
+    }));
 
   const prompt = host.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt ??
     guest.latest(SERVER_MESSAGE_TYPES.MATCH_PROMPT)?.payload.prompt;
