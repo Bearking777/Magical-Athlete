@@ -194,8 +194,8 @@ The coordinator keeps live objects in memory during a process lifetime,
 while room transitions, match checkpoints, action receipts, prompts, and final
 results are persisted in Supabase. It rehydrates safe active matches on host
 startup and resolves a player's restored room from their authenticated ID.
-The host is still intentionally single-process until cross-process fencing and
-lease renewal are implemented.
+The host is intentionally single-process until cross-host room routing and
+shared room-command coordination are implemented.
 
 ## Browser WebSocket client
 
