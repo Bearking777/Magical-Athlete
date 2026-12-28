@@ -178,7 +178,8 @@ Before public launch, the remaining backend and release milestones are:
 ## Container build and run
 
 The repository includes a non-root Node 22 container with a `/healthz`
-health check. Build it from the repository root:
+health check. CI builds the image and starts it in development smoke-test mode
+to verify the health endpoint. Build it from the repository root:
 
 ```sh
 docker build -t magical-athlete-multiplayer:latest .
