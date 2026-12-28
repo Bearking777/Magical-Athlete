@@ -123,3 +123,43 @@ test("fails the match instead of advancing when a durable snapshot checkpoint fa
   assert.equal(match.getStatus(), "failed");
   assert.match(match.getFailure().message, /database unavailable/);
 });
+
+
+test("restores duplicate-action history before the authoritative match starts", () => {
+  let prompt;
+  const source = createAuthoritativeMatch({
+    roomId: "room-action-history-source",
+    playerIdsBySeat: ["human-a", null, null, null],
+    seed: "action-history-source",
+    onPrompt: value => { prompt = value; },
+  });
+  const pending = source.start();
+  // Start schedules the first prompt asynchronously; this test only exercises
+  // the pre-start API below, so close the source without waiting for input.
+  source.close("test cleanup");
+  pending.catch(() => {});
+  assert.equal(prompt, undefined);
+
+  const savedHistory = {
+    version: 1,
+    actions: [{
+      version: 1,
+      actionId: "already-accepted",
+      type: "draft.pick",
+      playerId: "human-a",
+      turnId: "prompt-1",
+      value: "hare",
+    }],
+  };
+  const target = createAuthoritativeMatch({
+    roomId: "room-action-history-target",
+    playerIdsBySeat: ["human-a", null, null, null],
+    seed: "action-history-target",
+  });
+  assert.equal(target.restoreActionHistory(savedHistory), 1);
+  assert.equal(target.submitAction({
+    version: 1, actionId: "already-accepted", type: "draft.pick",
+    playerId: "human-a", turnId: "prompt-1", value: "hare",
+  }).code, "MATCH_NOT_RUNNING");
+  assert.throws(() => target.restoreActionHistory({ version: 1, actions: [] }), /empty gate/);
+});
