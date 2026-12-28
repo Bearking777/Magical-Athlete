@@ -117,6 +117,7 @@ export async function createMagicalAthleteServer({
     if (hostLeaseLost) throw new Error("Singleton host ownership lease was lost during startup recovery.");
   } catch (error) {
     if (hostLeaseTimer !== null) clearInterval(hostLeaseTimer);
+    try { await gateway.coordinator.stopLeaseRenewals(); } catch { /* startup already failed */ }
     if (hostLeaseGeneration !== null) {
       try { await persistence.releaseHostLease(hostLeaseOwner, hostLeaseGeneration); } catch { /* startup already failed */ }
     }
