@@ -157,7 +157,7 @@ export function createRoomCoordinator({
         reportCallbackError(new Error("Fallback action ID generator returned an invalid ID."), "generateActionId", roomId);
         return;
       }
-      void submitActionInternal({
+      void Promise.resolve(submitActionInternal({
         roomId,
         authenticatedPlayerId: playerId,
         allowDisconnected: true,
@@ -169,7 +169,7 @@ export function createRoomCoordinator({
           turnId: prompt.turnId,
           value,
         },
-      }).catch(error => reportCallbackError(error, "fallbackAction", roomId));
+      })).catch(error => reportCallbackError(error, "fallbackAction", roomId));
     }, delay);
     fallbackTimers.set(key, handle);
   }
