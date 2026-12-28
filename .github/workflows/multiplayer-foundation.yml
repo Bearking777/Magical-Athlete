@@ -6,10 +6,12 @@ on:
       - main
       - feature/multiplayer-foundation
       - work/production-host-bootstrap
+      - work/supabase-auth-foundation
   pull_request:
     branches:
       - main
       - feature/multiplayer-foundation
+      - work/production-host-bootstrap
 
 jobs:
   test:
